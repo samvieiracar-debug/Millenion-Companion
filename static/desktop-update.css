@@ -1,0 +1,25 @@
+.desktop-update-banner {
+  max-width: min(1400px, calc(100% - 32px));
+  margin: 12px auto 0;
+  padding: 12px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: 9px;
+}
+.desktop-update-banner[hidden] { display: none; }
+.desktop-update-banner p { margin: 4px 0 0; font-size: .87rem; color: var(--muted); }
+.desktop-update-banner progress { width: min(100%, 18rem); accent-color: var(--gold); }
+.desktop-update-banner .actions { margin: 0; }
+.desktop-update-settings .status-text:empty { display: none; }
+.desktop-update-advanced { margin-top: 14px; }
+.desktop-update-advanced summary { cursor: pointer; }
+.desktop-update-advanced form { margin-top: 10px; max-width: 38rem; }
+.desktop-update-advanced form label { display: block; margin-bottom: 4px; }
+.desktop-update-advanced input { width: 100%; }

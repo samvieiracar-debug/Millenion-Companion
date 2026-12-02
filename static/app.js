@@ -344,6 +344,7 @@ function updateChrome() {
   $("bell").title = t(prefs.muted ? "unmute" : "mute");
   $("bell").setAttribute("aria-label", $("bell").title);
   $("bell").setAttribute("aria-pressed", String(prefs.muted));
+  DesktopUpdate.refresh();
   updateConnection();
 }
 const button = (key, action, attrs = "", kind = "", glyph = "") =>
@@ -1099,7 +1100,7 @@ function settingsView() {
     + panel("notifications", '<label class="check"><input type="checkbox" id="sound-setting"' + (prefs.sound ? " checked" : "")
       + '>' + esc(t("sound")) + '</label><p class="status-text">' + esc(t("soundDesc")) + "</p>"
       + button("testSound", "test-sound") + '<label class="check"><input type="checkbox" id="muted-setting"'
-      + (prefs.muted ? " checked" : "") + '>' + esc(t("mute")) + "</label>") + "</div>" + desktopWindowSettingsView()
+      + (prefs.muted ? " checked" : "") + '>' + esc(t("mute")) + "</label>") + "</div>" + desktopWindowSettingsView() + DesktopUpdate.settings()
     + (host ? '<div id="save-settings"></div>' : "")
     + panel("dataSource", '<p class="status-text">' + esc(t("subtitle")) + "</p>" + (host ? link("apiDocs", "/docs", "small") : ""));
 }
@@ -1256,6 +1257,7 @@ function render({ preserve = true } = {}) {
       window.DuelTracker?.mountSettings?.(view);
       window.SaveSettings?.mount($("save-settings"), { onApplied: () => api("/api/state", { cache: "no-store" }).then(acceptState) });
       syncDesktopWindowSettings();
+      DesktopUpdate.syncSettings();
     }
     if (state.route === "devices") window.BoosterOpening?.hydrateDevice?.(view, previous?.id);
     const logs = $("program-logs");
@@ -3007,6 +3009,7 @@ function connect() {
   socket.addEventListener("error", () => socket.close());
 }
 if (hasDesktopWindow) desktopWindowBridge.addEventListener("message", acceptDesktopWindow);
+DesktopUpdate.start();
 switchPage(location.hash.slice(1));
 if (!new URLSearchParams(location.search).has("catalog")) Intro.show();
 void api("/api/state").then(payload => { if (!streamDelivered) acceptState(payload); }).catch(() => {});

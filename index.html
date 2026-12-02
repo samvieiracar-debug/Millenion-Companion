@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/static/program-logs.css">
   <link rel="stylesheet" href="/static/deck-acquisition.css">
   <link rel="stylesheet" href="/static/deck-match-stats.css">
+  <link rel="stylesheet" href="/static/desktop-update.css">
   <script src="/static/vendor/chart.umd.min.js" defer></script>
   <script src="/static/vendor/qrcodegen-v1.8.0-es6.js" defer></script>
   <script src="/static/activity.js" defer></script>
@@ -49,6 +50,7 @@
   <script src="/static/deck-match-stats.js" defer></script>
   <script src="/static/intro.js" defer></script>
   <script src="/static/save-settings.js" defer></script>
+  <script src="/static/desktop-update.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/mobile-shell.js" defer></script>
 </head>
@@ -73,6 +75,7 @@
         <button type="button" class="icon-button" id="bell" aria-pressed="false"></button>
       </div>
     </header>
+    <aside id="desktop-update-banner" class="desktop-update-banner" aria-live="polite" hidden></aside>
     <main id="view" tabindex="-1" aria-busy="true"></main>
   </div>
   <div class="mobile-nav-backdrop" aria-hidden="true"></div>

@@ -31,15 +31,19 @@ internal static class Program
                 return;
             }
 
+            string pendingUpdate;
             try
             {
                 using var window = new DesktopWindow(options, activate);
                 Application.Run(window);
+                pendingUpdate = window.PendingUpdate;
             }
             finally
             {
                 exclusive.ReleaseMutex();
             }
+            if (pendingUpdate != null)
+                CompanionInstaller.Open(pendingUpdate);
         }
         catch (Exception error)
         {

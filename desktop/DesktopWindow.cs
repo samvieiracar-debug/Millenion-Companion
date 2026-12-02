@@ -30,6 +30,7 @@ internal sealed class DesktopWindow : Form
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     private BackendProcess server;
     private readonly DesktopOptions options;
+    private readonly DesktopUpdates updates;
     private readonly EventWaitHandle activate;
     private readonly string preferencesFile;
     private RegisteredWaitHandle activationRegistration;
@@ -46,6 +47,8 @@ internal sealed class DesktopWindow : Form
     {
         this.options = options;
         this.activate = activate;
+        updates = new DesktopUpdates(options.DataDirectory);
+        updates.Changed += SendUpdateState;
         server = CreateServer();
         preferencesFile = Path.Combine(options.DataDirectory, "window.json");
         preferences = WindowPreferences.Load(preferencesFile, serializer);
@@ -65,6 +68,8 @@ internal sealed class DesktopWindow : Form
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
     }
 
+    public string PendingUpdate { get; private set; }
+
     private BackendProcess CreateServer()
     {
         var backend = new BackendProcess(options);
@@ -83,6 +88,7 @@ internal sealed class DesktopWindow : Form
         {
             CoreWebView2Environment.GetAvailableBrowserVersionString();
             Directory.CreateDirectory(options.DataDirectory);
+            _ = updates.CheckAsync(lifetime.Token);
             var port = await server.StartAsync(lifetime.Token);
             localPage = new Uri("http://127.0.0.1:" + port + "/");
             var engine = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(options.DataDirectory, "webview2"));
@@ -185,6 +191,12 @@ internal sealed class DesktopWindow : Form
         catch (InvalidOperationException) { return; }
 
         var channel = ReadString(payload, "channel");
+        if (channel == DesktopUpdates.Channel)
+        {
+            if (new Uri(args.Source).AbsolutePath == localPage.AbsolutePath)
+                ReceiveUpdateMessage(payload);
+            return;
+        }
         if (channel == SaveChannel)
         {
             ReceiveSaveMessage(payload, args);
@@ -217,6 +229,40 @@ internal sealed class DesktopWindow : Form
 
     private static string ReadString(Dictionary<string, object> message, string property) =>
         message != null && message.TryGetValue(property, out var value) ? value as string : null;
+
+    private async void ReceiveUpdateMessage(Dictionary<string, object> payload)
+    {
+        switch (ReadString(payload, "action"))
+        {
+            case "get":
+                SendUpdateState();
+                break;
+            case "check":
+                await updates.CheckAsync(lifetime.Token);
+                break;
+            case "save":
+                await updates.ChangeRepositoryAsync(ReadString(payload, "repository"), lifetime.Token);
+                break;
+            case "reset":
+                await updates.ChangeRepositoryAsync(DesktopUpdates.DefaultRepository, lifetime.Token);
+                break;
+            case "install":
+                var installer = await updates.PrepareInstallerAsync(lifetime.Token);
+                if (closing || installer == null) return;
+                PendingUpdate = installer;
+                Close();
+                break;
+        }
+    }
+
+    private void SendUpdateState()
+    {
+        if (closing) return;
+        var core = view.CoreWebView2;
+        if (core == null || !IsLocal(core.Source)) return;
+        try { core.PostWebMessageAsJson(serializer.Serialize(updates.State)); }
+        catch (InvalidOperationException) { }
+    }
 
     private void ReceiveSaveMessage(Dictionary<string, object> payload, CoreWebView2WebMessageReceivedEventArgs args)
     {
@@ -540,6 +586,7 @@ internal sealed class DesktopWindow : Form
     {
         closing = true;
         lifetime.Cancel();
+        updates.Changed -= SendUpdateState;
         activationRegistration?.Unregister(null);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         view.Dispose();

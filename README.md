@@ -1,4 +1,4 @@
-# Millennium Companion 0.7.29 · v9.10.0
+# Millennium Companion 0.7.30 · v9.10.1
 
 Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows e na Steam (app 1150640).
 
@@ -7,6 +7,10 @@ Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no 
 Execute o MSI de 64 bits. Na primeira instalação, escolha a pasta e marque **Criar um atalho na Área de Trabalho** se quiser. Para atualizar, abra o MSI, confira a pasta da instalação encontrada e clique em **Atualizar**. O instalador usa o mesmo destino e mantém a escolha do atalho. Feche a janela do Companion antes de atualizar. O jogo pode continuar aberto. Na última tela, deixe **Abrir a pasta da instalação** marcado para abrir a pasta ao clicar em **Concluir**.
 
 Abra **Millennium Companion** pelo menu Iniciar ou pelo atalho da Área de Trabalho, se criado. O aplicativo abre em uma janela própria com o Microsoft Edge WebView2 Runtime e .NET Framework 4.8. O instalador inclui o servidor local com o Python e as dependências. Pela pasta de código, **Iniciar.cmd** inicia a versão de desenvolvimento no navegador com Python 3.10 ou superior.
+
+A janela do Windows verifica atualizações no GitHub a cada abertura. Quando aparecer uma versão mais nova, **Baixar e atualizar** verifica o MSI por SHA-256, versão e identidade do produto. Depois, o Companion fecha e abre o instalador para você confirmar. Em **Configurações → Atualizações do Companion → Avançado**, você pode salvar outro repositório público do GitHub ou restaurar a fonte padrão, `samvieiracar-debug/Millenion-Companion`.
+
+Para distribuir uma atualização, publique uma **Release** estável no GitHub e anexe o MSI x64 gerado pelo build, com o nome `MillenniumCompanion-<versão do pacote>-x64.msi`. O Companion usa o SHA-256 informado pelo GitHub e compara a versão numérica do pacote. A tag pode continuar usando a versão pública, como `v9.10.1`.
 
 Para remover o aplicativo, abra **Desinstalar Millennium Companion** pelo menu Iniciar ou pela pasta de instalação. O desinstalador preserva o histórico, as listas e os baralhos salvos no banco local do Companion.
 
