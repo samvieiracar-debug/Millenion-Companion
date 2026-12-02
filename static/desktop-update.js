@@ -6,7 +6,7 @@ window.DesktopUpdate = (() => {
   const channel = "millennium-update";
   const copy = {
     title: ["Atualizações do Companion", "Companion updates"],
-    installed: ["Versão instalada", "Installed version"],
+    installed: ["Versão do Companion", "Companion version"],
     check: ["Verificar agora", "Check now"],
     advanced: ["Avançado", "Advanced"],
     source: ["Repositório de atualizações", "Update repository"],
@@ -29,6 +29,7 @@ window.DesktopUpdate = (() => {
       "Use an https://github.com/owner/repository URL or enter owner/repository."],
     save_failed: ["Não foi possível salvar a fonte de atualizações.", "Could not save the update source."],
     available: ["Atualização {version} disponível", "Update {version} available"],
+    availableWithoutTag: ["Atualização disponível", "Update available"],
     explanation: ["O Companion fecha após baixar e verificar o arquivo. Depois você confirma no instalador.",
       "Companion closes after downloading and verifying the file. You then confirm in the installer."],
     install: ["Baixar e atualizar", "Download and update"],
@@ -44,11 +45,14 @@ window.DesktopUpdate = (() => {
   let dismissed = "";
   const label = key => copy[key]?.[document.documentElement.lang.startsWith("en") ? 1 : 0] || "";
   const busy = () => ["checking", "downloading", "launching"].includes(current?.status);
-  const releaseKey = () => current?.latest ? current.repository + "|" + current.latest : "";
+  const releaseKey = () => current ? current.repository + "|" + (current.latest || "") : "";
   const action = (name, text, style = "") => '<button type="button" class="button ' + style
     + '" data-desktop-update-action="' + name + '">' + esc(label(text)) + '</button>';
-  const message = () => label(current?.error || current?.status || "idle")
-    .replace("{version}", current?.latest || "");
+  const message = () => {
+    const status = current?.status || "idle";
+    return label(current?.error || (status === "available" && !current.latest ? "availableWithoutTag" : status))
+      .replace("{version}", current?.latest || "");
+  };
 
   function settings() {
     if (!native) return "";

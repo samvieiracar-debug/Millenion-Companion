@@ -427,7 +427,7 @@ function cardGrid(items, { composition = false, listKey = "", showRestriction = 
       : cacheCard(typeof item === "object" ? item : state.cards.get(Number(item)) || { id: item, name: "#" + item });
     const knownMissing = !composition && !owned(card) && state.save?.data?.collection?.inventory_status === "complete";
     return '<button type="button" class="card-tile' + (knownMissing ? " missing" : "") + '" data-action="card" ' + idAttr(Number(card.id)) + ">"
-      + cardPreview(card) + cardNovelty(card)
+      + cardPreview(card) + cardNovelty(card) + (showRestriction ? CardSummary.restrictionBadge(card.restriction) : "")
       + CardSummary.render(card, {rarity: card.rarity, quantity: card.deckCopies ?? owned(card), showRestriction}) + "</button>";
   }).join("") + "</div>";
 }
@@ -785,7 +785,9 @@ function builderCard(card, adding, relation = "") {
   const shortage = !adding && !isList && stock.copies !== null ? Math.max(0, stock.used - stock.copies) : 0;
   return '<div class="builder-card' + (stock.copies === 0 ? ' builder-unowned' : '')
     + '"><button type="button" class="builder-preview" data-action="card" '
-    + idAttr(id) + drag + '>' + cardPreview(card) + cardNovelty(card) + '<strong>' + esc(card.name) + '</strong></button><div class="builder-quantity">'
+    + idAttr(id) + drag + '>' + cardPreview(card) + cardNovelty(card)
+    + (!isList ? CardSummary.restrictionBadge(card.restriction) : "")
+    + '<strong>' + esc(card.name) + '</strong></button><div class="builder-quantity">'
     + (relation ? '<span class="builder-relation">' + esc(relation) + '</span>' : "")
     + (!adding ? '<span>' + esc(t("inDraft")) + ' ×' + n(card.deckCopies) + '</span>' : "")
     + '<span>' + esc(t("inCollection")) + (copies === null ? ' —' : ' ×' + n(copies)) + '</span>'

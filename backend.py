@@ -43,7 +43,8 @@ BASE=Path(__file__).resolve().parent
 INTERVAL=.25
 LIVE_BOOSTER_INTERVAL = 3
 DEFAULT_PORT=8768
-APP_VERSION = '0.7.31'
+APP_VERSION = '0.7.32'
+APP_DISPLAY_VERSION = 'v9.10.3'
 LOGGER = logging.getLogger(__name__)
 
 
@@ -428,7 +429,7 @@ def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, de
                 thread.join(timeout=2)
                 app.state.card_images.close()
                 log_event("info", "app", "session_stopped", "Serviço local encerrado.")
-    app=FastAPI(title='Millennium Companion',version=APP_VERSION,lifespan=lifespan)
+    app=FastAPI(title='Millennium Companion',version=APP_DISPLAY_VERSION,lifespan=lifespan)
     app.state.access = access
     asset_path = f'/assets/{APP_VERSION}'
     cache_version_cookie = f'millennium_cache_{port}'

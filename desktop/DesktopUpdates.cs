@@ -25,6 +25,7 @@ internal sealed class DesktopUpdates
     private readonly string installer;
     private readonly GitHubUpdates feed;
     private readonly Version installed;
+    private readonly string appVersion;
     private CompanionRelease release;
     private string repository;
     private string status = "idle";
@@ -40,6 +41,7 @@ internal sealed class DesktopUpdates
         installer = Path.Combine(dataDirectory, "updates", "MillenniumCompanion-update.msi");
         this.feed = feed;
         this.installed = new Version(installed.Major, installed.Minor, Math.Max(0, installed.Build));
+        appVersion = typeof(DesktopUpdates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         repository = LoadRepository();
         DiscardOldInstaller(installer);
         TryDelete(installer + ".part");
@@ -53,7 +55,7 @@ internal sealed class DesktopUpdates
         type = "state",
         repository,
         defaultRepository = DefaultRepository,
-        installed = installed.ToString(3),
+        installed = appVersion,
         latest = release?.DisplayVersion,
         status,
         error,
@@ -212,7 +214,7 @@ internal sealed class CompanionRelease
     public CompanionRelease(Version version, string tag, Uri download, long size, string sha256)
     {
         Version = version;
-        DisplayVersion = string.IsNullOrWhiteSpace(tag) || tag.Length > 80 ? version.ToString(3) : tag;
+        DisplayVersion = string.IsNullOrWhiteSpace(tag) || tag.Length > 80 ? null : tag;
         Download = download;
         Size = size;
         Sha256 = sha256;

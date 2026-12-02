@@ -20,12 +20,14 @@
     limited: ["Limitada · 1 cópia", "Limited · 1 copy"],
     "semi-limited": ["Semilimitada · 2 cópias", "Semi-limited · 2 copies"],
   };
-  function restriction(kind) {
-    if (!Object.hasOwn(restrictions, kind)) return "";
-    const title = restrictions[kind][language().startsWith("en") ? 1 : 0];
-    return `<span class="card-restriction" data-card-restriction="${kind}"><img src="${companionAssetRoot}art/filter-game-restrictions.webp"
-      alt="" width="20" height="20" decoding="async"><span>${title}</span></span>`;
-  }
+  const hasRestriction = kind => Object.hasOwn(restrictions, kind);
+  const restriction = kind => hasRestriction(kind)
+    ? `<span class="card-restriction" data-card-restriction="${kind}">${restrictions[kind][language().startsWith("en") ? 1 : 0]}</span>`
+    : "";
+  const restrictionBadge = kind => hasRestriction(kind)
+    ? `<img class="card-restriction-badge" src="${companionAssetRoot}art/filter-game-restrictions.webp"
+      alt="" width="128" height="128" decoding="async">`
+    : "";
   const rarityLabel = (rarity, compact = false) => {
     const kind = rarity === "both" ? "mixed" : rarity;
     if (!["common", "rare", "mixed"].includes(kind)) return "<span></span>";
@@ -68,5 +70,5 @@
       ${showRestriction ? restriction(card.restriction) : ""}</span>`;
   }
 
-  window.CardSummary = {render, novelty, restriction, points, rarityLabel};
+  window.CardSummary = {render, novelty, restriction, restrictionBadge, points, rarityLabel};
 })();

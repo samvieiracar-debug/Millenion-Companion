@@ -70,26 +70,24 @@
   color: #e2d1b2;
   font-size: .68rem;
 }
-.card-novelty {
+.card-novelty, .card-restriction-badge {
   position: absolute;
   z-index: 1;
   inset-block-start: .12rem;
-  inset-inline-start: .12rem;
   inline-size: clamp(1.6rem, 24%, 2.2rem);
   block-size: auto;
   filter: drop-shadow(1px 2px 2px #130800);
+  pointer-events: none;
 }
+.card-novelty { inset-inline-start: .12rem; }
+.card-restriction-badge { inset-inline-end: .12rem; }
 .card-tile { position: relative; }
 .card-restriction {
-  display: inline-flex;
-  align-items: center;
-  gap: .28rem;
   color: var(--muted);
   font-size: .72rem;
   line-height: 1.2;
   text-align: start;
 }
-.card-restriction img { width: 1.2rem; height: 1.2rem; flex: none; }
 .card-restriction[data-card-restriction="forbidden"] { color: var(--danger); }
 
 [data-card-tilt] { perspective: 48rem; }

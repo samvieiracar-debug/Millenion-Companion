@@ -1,4 +1,4 @@
-# Millennium Companion 0.7.31 · v9.10.2
+# Millennium Companion v9.10.3 · pacote 0.7.32
 
 Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows e na Steam (app 1150640).
 
