@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Millennium Companion 0.7.30 · v9.10.1
 
 Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows e na Steam (app 1150640).
@@ -68,3 +69,7 @@ O planejamento usa o tamanho e a ordem dos pools da instalação, o contador do 
 Instale `requirements.txt` e `httpx` no ambiente de teste. Execute `python -m unittest -v`. Para reconstruir o MSI em Windows x64, instale PyInstaller, WiX 6, .NET SDK 8 e as ferramentas C++ do Visual Studio com o Windows SDK. No Developer PowerShell para x64, na pasta do projeto, execute `wix extension add WixToolset.UI.wixext/6.0.2` e `wix extension add WixToolset.Util.wixext/6.0.2`, depois execute `.\Build.ps1`. A compilação da janela restaura o SDK do WebView2 pelo NuGet.
 
 As referências de formato incluem [Lotd](https://github.com/pixeltris/Lotd), a [documentação do save](https://github.com/yamyi/Yu-Gi-Oh-LOTD-LE-Save-Editor/blob/master/Documentation/SaveFormat.md) e o [leitor de KeyValues do SteamKit](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Types/KeyValue.cs).
+=======
+# Millenion-Companion
+Companion app for Yu-Gi-Oh Legacy of Duelists.
+>>>>>>> 84111a49f7985f494411fcd19545f990af5fd445
