@@ -1,6 +1,4 @@
 """Catalog, timeline, achievements and device endpoints."""
-import time
-from datetime import datetime
 from typing import Literal
 
 from fastapi import HTTPException, Query, Request
@@ -10,7 +8,7 @@ from pydantic import BaseModel, StrictBool
 from card_images import ImageQueueBusy, image_id
 from catalog_search import CatalogQuery, CatalogSearch, SearchScope
 from game_data import ARCHIVE_ERRORS, PNG_SIGNATURE
-from inventory import project_inventory
+from inventory import project_inventory, recent_card_activity
 from local_access import COOKIE
 from program_logs import log_event
 from steam_achievements import read_achievements
@@ -54,17 +52,12 @@ def register_companion_routes(app, monitor, catalog, access):
     def ownership():
         return project_inventory(monitor.data(), catalog)['owned']
 
-    def recent(store):
-        cutoff = time.time() - 86400
-        return {int(change['id']) for event in store.events(500)
-                if datetime.fromisoformat(event['detected_at']).timestamp() >= cutoff
-                for change in event['payload'].get('card_changes', []) if change.get('delta', 0) > 0}
-
     def inventory_and_recent():
         with monitor.lock:
             snapshot = monitor.data()
             store = monitor.store
-        return snapshot, project_inventory(snapshot, catalog), recent(store)
+        recent, first_copies = recent_card_activity(store, catalog)
+        return snapshot, project_inventory(snapshot, catalog), recent, first_copies
 
     @app.middleware('http')
     async def protect(request: Request, call_next):
@@ -149,9 +142,9 @@ def register_companion_routes(app, monitor, catalog, access):
                      ownership: Literal['all', 'owned', 'missing'] = 'all',
                      type: str = '', pack: int | None = None,
                      page: int = Query(1, ge=1), limit: int = Query(40, ge=1, le=100)):
-        _, inventory, new = inventory_and_recent()
+        _, inventory, recent, first_copies = inventory_and_recent()
         query = CatalogQuery.model_construct(q=q, scope=SearchScope.model_construct(pack=pack), page=page, limit=limit)
-        return search.find(query, inventory, new, legacy_type=type, legacy_ownership=ownership)
+        return search.find(query, inventory, recent, first_copies=first_copies, legacy_type=type, legacy_ownership=ownership)
 
     @app.get('/api/catalog/facets')
     def catalog_facets():
@@ -159,9 +152,9 @@ def register_companion_routes(app, monitor, catalog, access):
 
     @app.post('/api/catalog/search')
     def search_catalog(body: CatalogQuery):
-        _, inventory, new = inventory_and_recent()
+        _, inventory, recent, first_copies = inventory_and_recent()
         try:
-            return search.find(body, inventory, new)
+            return search.find(body, inventory, recent, first_copies=first_copies)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -170,13 +163,13 @@ def register_companion_routes(app, monitor, catalog, access):
         card = catalog.cards.get(card_id)
         if not card:
             raise HTTPException(status_code=404, detail='Carta indisponível.')
-        snapshot, inventory, new = inventory_and_recent()
+        snapshot, inventory, recent, first_copies = inventory_and_recent()
         owned = inventory['owned']
         decks = snapshot.get('decks', []) + app.state.records.all()['decks']
         packs = {pack['id']: pack['name'] for pack in catalog.packs}
-        return card | search.summary(card, owned, new) | {
+        return card | search.summary(card, owned, recent, first_copies=first_copies) | {
             'inventory_status': inventory['inventory_status'],
-            'related_cards': [search.summary(catalog.cards[item], owned, new)
+            'related_cards': [search.summary(catalog.cards[item], owned, recent, first_copies=first_copies)
                               for item in card['related'] if item in catalog.cards][:200],
             'pack_names': [{'id': pack, 'name': packs[pack]} for pack in card['packs'] if pack in packs],
             'deck_names': [deck['name'] for deck in decks if any(
@@ -187,8 +180,8 @@ def register_companion_routes(app, monitor, catalog, access):
     @app.get('/api/cards')
     def batch_cards(ids: str = Query('', max_length=600)):
         card_ids = dict.fromkeys(int(value) for value in ids.split(',') if value.isascii() and value.isdecimal())
-        _, inventory, new = inventory_and_recent()
-        return {'items': [search.summary(catalog.cards[card_id], inventory['owned'], new)
+        _, inventory, recent, first_copies = inventory_and_recent()
+        return {'items': [search.summary(catalog.cards[card_id], inventory['owned'], recent, first_copies=first_copies)
                           for card_id in card_ids if card_id in catalog.cards][:100],
                 'inventory_status': inventory['inventory_status']}
 

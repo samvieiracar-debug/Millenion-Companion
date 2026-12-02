@@ -13,6 +13,7 @@ class SearchScope(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pack: StrictInt | None = Field(None, ge=0)
     goal: StrictInt = 1
+    restriction: Literal["restricted", "forbidden", "limited", "semi-limited"] | None = None
 
     @field_validator("goal")
     @classmethod
@@ -61,6 +62,7 @@ NUMERIC_LIMITS = {
     "attack": (0, 5000), "defense": (0, 5000), "quantity": (0, 3),
 }
 RARITY_CHOICES = ("common", "rare", "mixed")
+RESTRICTED = frozenset(("forbidden", "limited", "semi-limited"))
 MONSTER_MECHANICS = ("ritual", "fusion", "synchro", "xyz", "link", "pendulum")
 TYPE_ORDER = {group: order for order, group in enumerate(
     ("monster", "normal_monster", "effect_monster", *MONSTER_MECHANICS, "other_monster", "spell", "trap")
@@ -267,11 +269,12 @@ class CatalogSearch:
                                if included_packs is None or str(pack_id) in included_packs for label in labels)
         return values | {"mixed"} if len(values) == 2 else values
 
-    def summary(self, card, owned, recent, rarities=None):
+    def summary(self, card, owned, recent, rarities=None, *, first_copies=None):
         card_id = card["id"]
         result = {key: card.get(key) for key in SUMMARY_KEYS}
         result["owned"] = owned.get(str(card_id), 0)
         result["recent"] = card_id in recent
+        result["new_until"] = (first_copies or {}).get(card_id)
         if rarities is None:
             rarities = self.card_rarities(card_id)
         result["rarity"] = next((label for label in ("mixed", "rare", "common") if label in rarities), None)
@@ -287,7 +290,7 @@ class CatalogSearch:
                    and (allowed_packs is None or pack in allowed_packs)), default=None)
         return (key is None, key), key[-1] if key is not None else None
 
-    def find(self, query, inventory, recent, *, legacy_type=None, legacy_ownership="all"):
+    def find(self, query, inventory, recent, *, first_copies=None, legacy_type=None, legacy_ownership="all"):
         legacy = legacy_type is not None
         ranges, choices, recent_filter = self.compile_facets(query.facets)
         q = search_key(query.q)
@@ -296,6 +299,8 @@ class CatalogSearch:
         connected = inventory["inventory_status"] != "unavailable"
         scope_pack = query.scope.pack
         goal = query.scope.goal
+        restriction = query.scope.restriction
+        restricted_to = RESTRICTED if restriction == "restricted" else {restriction} if restriction else None
         pack_choice = choices.get("pack")
         rarity_packs = pack_choice[0] if pack_choice and pack_choice[1] != "exclude" else None
         matched = []
@@ -303,7 +308,7 @@ class CatalogSearch:
         search_cards = self.cards if scope_pack is None else self.pack_cards.get(scope_pack, ())
         for card in search_cards:
             card_id = card["id"]
-            if card_id in excluded:
+            if card_id in excluded or (restricted_to is not None and card.get("restriction") not in restricted_to):
                 continue
             copies = owned.get(str(card_id), 0)
             if q and q not in self.text[card_id][text_mode]:
@@ -348,7 +353,8 @@ class CatalogSearch:
         start = (query.page - 1) * query.limit
         items = []
         for card in matched[start:start + query.limit]:
-            item = self.summary(card, owned, recent, self.card_rarities(card["id"], scope_pack, rarity_packs))
+            item = self.summary(card, owned, recent, self.card_rarities(card["id"], scope_pack, rarity_packs),
+                                first_copies=first_copies)
             if groups is not None:
                 item["sort_group"] = groups[card["id"]][1]
             items.append(item)
@@ -358,4 +364,5 @@ class CatalogSearch:
             "pages": max(1, (total + query.limit - 1) // query.limit),
             "available": bool(self.cards), "language": self.language,
             "inventory_status": inventory["inventory_status"],
+            "restrictions_available": "restriction" in self.facets,
         }

@@ -1,6 +1,8 @@
+import json
 import struct
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -169,6 +171,48 @@ class CatalogSearchTests(unittest.TestCase):
 
     def ids(self, **query):
         return [item["id"] for item in self.find(**query)["items"]]
+
+    def test_restriction_scope_uses_the_installed_game_list(self):
+        self.assertEqual(set(self.ids(scope={"restriction": "restricted"})), {4100, 4102, 4103})
+        self.assertEqual(self.ids(scope={"restriction": "forbidden"}), [4103])
+        self.assertEqual(self.ids(scope={"restriction": "limited"}), [4102])
+        self.assertEqual(self.ids(scope={"restriction": "semi-limited"}), [4100])
+        self.assertEqual(self.ids(q="elfa", scope={"restriction": "restricted"}), [])
+        self.assertTrue(self.find(scope={"restriction": "restricted"})["restrictions_available"])
+
+    def test_first_copy_badges_survive_later_gains_and_many_other_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            save = root / "test.dat"
+            save.write_bytes(fixture(cards={4101: 1, 4102: 2, 4103: 1, 4104: 2}))
+            monitor = Monitor(save, root / "test.db")
+            monitor.tick()
+            stamp = datetime.now(timezone.utc)
+
+            def event(hours, changes):
+                at = (stamp - timedelta(hours=hours)).isoformat()
+                return monitor.store.profile, at, at, "monitor", json.dumps({"card_changes": changes})
+
+            def gain(card_id, before):
+                return {"id": card_id, "before": before, "after": before + 1, "delta": 1}
+
+            with monitor.store.connect() as db:
+                db.executemany("INSERT INTO events(profile,detected_at,saved_at,origin,payload) VALUES(?,?,?,?,?)", [
+                    event(25, [gain(4104, 0)]), event(2, [gain(4102, 0), gain(4101, 0)]),
+                    event(1, [gain(4103, 0), gain(4102, 1), gain(4104, 1)]), *[event(0, [])] * 510,
+                ])
+            app = FastAPI()
+            access = SimpleNamespace(host_type=lambda _: "local", same_origin=lambda _: True)
+            register_companion_routes(app, monitor, self.catalog, access)
+            register_deck_routes(app, monitor, self.catalog)
+            with TestClient(app) as client:
+                listing = client.post("/api/catalog/search", json={"facets": {"recently_acquired": True}}).json()
+                cards = {item["id"]: item for item in listing["items"]}
+                self.assertEqual(set(cards), {4101, 4102, 4103, 4104})
+                self.assertIsNone(cards[4101]["new_until"])
+                self.assertIsNone(cards[4104]["new_until"])
+                self.assertEqual(cards[4103]["new_until"] - cards[4102]["new_until"], 3600)
+                self.assertEqual(client.get("/api/cards/4102").json()["new_until"], cards[4102]["new_until"])
 
     def test_recognizes_hybrids_zero_variables_and_link_arrows(self):
         self.assertEqual(self.ids(q="dragao", facets={

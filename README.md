@@ -1,5 +1,4 @@
-<<<<<<< HEAD
-# Millennium Companion 0.7.30 · v9.10.1
+# Millennium Companion 0.7.31 · v9.10.2
 
 Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows e na Steam (app 1150640).
 
@@ -24,7 +23,7 @@ Em **Configurações**, escolha o save pelo Explorador, arraste o arquivo para a
 - **Janela e cache.** Em **Configurações**, selecione **Janela**, **Sem bordas** ou **Tela cheia**. Resolução e proporção automáticas usam o monitor atual. Os ajustes da janela e o cache da interface ficam no perfil local do Companion. A troca de versão atualiza os arquivos da interface e preserva os dados já salvos nesse perfil. Os aparelhos pareados continuam usando o próprio navegador.
 - **Atalho na Steam.** Em **Configurações**, use **Adicionar à biblioteca Steam** para abrir o seletor de jogos externos. Cole o caminho do executável em **Procurar** e confirme na Steam. [Ajuda da Steam](https://help.steampowered.com/pt-br/faqs/view/4B8B-9697-2338-40EC)
 - **No celular.** Toque no escaravelho flutuante para abrir a navegação. O layout se adapta à largura disponível e à orientação da tela.
-- **Fichas das cartas.** Tipo, atributos e raridade ocupam posições fixas nas miniaturas. Um emblema dourado sobre a carta indica novidade, e ícones distintos mostram a raridade ao lado da quantidade de cópias.
+- **Fichas das cartas.** Tipo, atributos e raridade ocupam posições fixas nas miniaturas. O emblema de novidade dura 24 horas após a confirmação da primeira cópia. Use **Recém-adquiridas** na busca para encontrar também as cópias extras recebidas no período.
 - **Painel.** Saldo de DP, coleção, alterações observadas no save e baralho em destaque. Na estante de baralhos, escolha o primeiro slot ocupado do jogo, um baralho das duas estantes ou o último baralho que você marcou como usado. Clique no destaque para abrir a composição. O save registra o último duelo, sem identificar qual baralho você usou.
 - **Central do duelista.** A vitrine abre diretamente cada booster. As capas da campanha levam à série e mostram o progresso normal e reverso. O baralho em destaque mostra o avatar escolhido acima do leque. **Rostos** leva à ficha do último oponente derrotado identificado pelo histórico.
 - **Coleção.** Use a mesma busca por nome, efeito ou código na Coleção, na página de um booster e nos editores. Em **Filtros avançados**, abra o grupo de opções que quer usar. As seleções permanecem visíveis em chips enquanto você abre outros grupos. O inventário soma as cópias iniciais ao que o save registra. As imagens mostram a carta inteira, ficam em cache depois do primeiro carregamento e podem exibir edições diferentes do jogo. O texto acompanha os idiomas presentes na instalação. [Fonte das imagens de cartas](https://ygoprodeck.com/api-guide/)
@@ -35,6 +34,7 @@ Em **Configurações**, escolha o save pelo Explorador, arraste o arquivo para a
 - **Baralhos e listas.** Abra um baralho do jogo, escolha **Editar** e use **Salvar** para atualizar o próprio slot. Os baralhos da estante do Companion têm um seletor de slot ao escolher **Gravar no jogo**. Busque cartas relacionadas a uma carta-base, veja quais boosters cobrem as faltantes e arraste a carta para a seção desejada. No celular, use a alça de arrasto ou **Adicionar**. A comparação mostra composição e chances de encontrar cartas escolhidas na mão inicial.
 - **Capa e dono do baralho.** Edite o nome do dono e escolha um avatar dos personagens desbloqueados na Galeria. O jogo recebe o título e o avatar quando o personagem também estiver liberado lá. A estante e a ficha mostram o nome do dono salvo no Companion. Para devolver uma cópia, arraste a carta da composição até **Cartas disponíveis**. No celular, use a alça e solte na área de devolução.
 - **Mesa de montagem.** Em telas largas, use a composição e o catálogo lado a lado. O dono, o avatar e o slot ficam numa seção recolhível. No celular, alterne entre a busca e a composição pelas abas do editor.
+- **Restrições de cartas.** No montador, expanda **Restrições de cartas do jogo** para consultar a lista instalada e as categorias **Proibidas**, **Limitadas** e **Semilimitadas**, com seus respectivos limites de cópias.
 - **Gravação com o jogo aberto.** No build Steam 4815132, o Companion pode pedir ao jogo para gravar ajustes de deck e compras de booster no menu principal e nas telas de seleção de séries e duelos da campanha. Durante um duelo ou se o jogo ainda não tiver sincronizado o save, a operação aguarda. O editor confirma a gravação pelo slot editado. Se o jogo demorar para gravar o arquivo, o editor consulta a confirmação a cada 3 segundos sem repetir a escrita. O Companion confere o perfil Steam ativo e cria um backup em `save-backups` ao lado do banco. **Exportar cópia** permite baixar o save alterado como arquivo separado.
 - **Ficha de carta.** Navegue pelas setas, deslize sobre a imagem no celular ou use as setas do teclado. No editor, a ficha também permite adicionar a carta ou usá-la como base.
 - **Tipos de carta.** O filtro e a ordenação por tipo distinguem monstros normais, de efeito, de ritual, fusão, sincro, Xyz, Link e pêndulo. O filtro **Efeito do monstro** pode ser combinado com o tipo, como **Fusão** e **Sem efeito**.
@@ -69,7 +69,3 @@ O planejamento usa o tamanho e a ordem dos pools da instalação, o contador do 
 Instale `requirements.txt` e `httpx` no ambiente de teste. Execute `python -m unittest -v`. Para reconstruir o MSI em Windows x64, instale PyInstaller, WiX 6, .NET SDK 8 e as ferramentas C++ do Visual Studio com o Windows SDK. No Developer PowerShell para x64, na pasta do projeto, execute `wix extension add WixToolset.UI.wixext/6.0.2` e `wix extension add WixToolset.Util.wixext/6.0.2`, depois execute `.\Build.ps1`. A compilação da janela restaura o SDK do WebView2 pelo NuGet.
 
 As referências de formato incluem [Lotd](https://github.com/pixeltris/Lotd), a [documentação do save](https://github.com/yamyi/Yu-Gi-Oh-LOTD-LE-Save-Editor/blob/master/Documentation/SaveFormat.md) e o [leitor de KeyValues do SteamKit](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Types/KeyValue.cs).
-=======
-# Millenion-Companion
-Companion app for Yu-Gi-Oh Legacy of Duelists.
->>>>>>> 84111a49f7985f494411fcd19545f990af5fd445

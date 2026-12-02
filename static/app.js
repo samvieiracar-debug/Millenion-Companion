@@ -278,7 +278,7 @@ const state = {
   comparison: ["", ""], loading: false, error: "", profile: "",
   activity: { items: [], next_before: null, category: "all", evidence: "all", loading: false, error: "" },
   historyTab: "game", statsTab: "general", statsDeck: "", statsVersion: "", logs: {},
-  achievementSet: null, newCards: new Set(),
+  achievementSet: null, newCards: null,
 };
 let reloadingCatalog = false;
 function diagnosticError(error) {
@@ -401,15 +401,34 @@ function cardPreview(card, detail = false) {
     + cardFace(card, detail ? "full" : "small", detail ? card.name : "") + "</span>";
   return detail ? '<span class="card-viewer-hover" data-card-tilt>' + preview + "</span>" : preview;
 }
-function cardGrid(items, { composition = false, listKey = "" } = {}) {
+let noveltyTimer;
+function expireNovelty() {
+  clearTimeout(noveltyTimer);
+  const stamp = Date.now() / 1000;
+  let next = Infinity;
+  for (const [id, until] of state.newCards || []) {
+    if (until <= stamp) state.newCards.delete(id);
+    else next = Math.min(next, until);
+  }
+  for (const marker of document.querySelectorAll("[data-novelty-until]")) {
+    const until = Number(marker.dataset.noveltyUntil);
+    if (until <= stamp) marker.remove();
+    else next = Math.min(next, until);
+  }
+  if (Number.isFinite(next)) noveltyTimer = setTimeout(expireNovelty, Math.max(25, (next - stamp) * 1000));
+}
+function cardNovelty(card) {
+  const until = state.newCards ? state.newCards.get(Number(card.id)) : card.new_until;
+  return until > Date.now() / 1000 && owned(card) ? CardSummary.novelty(t("new"), until) : "";
+}
+function cardGrid(items, { composition = false, listKey = "", showRestriction = false } = {}) {
   return '<div class="cards"' + (listKey ? ' data-card-list="' + esc(listKey) + '"' : '') + '>' + items.map(item => {
     const card = item?.deckCopies != null ? item
       : cacheCard(typeof item === "object" ? item : state.cards.get(Number(item)) || { id: item, name: "#" + item });
-    const recent = card.recent || state.newCards.has(Number(card.id));
     const knownMissing = !composition && !owned(card) && state.save?.data?.collection?.inventory_status === "complete";
     return '<button type="button" class="card-tile' + (knownMissing ? " missing" : "") + '" data-action="card" ' + idAttr(Number(card.id)) + ">"
-      + cardPreview(card) + (recent ? CardSummary.novelty(t("new")) : "")
-      + CardSummary.render(card, {rarity: card.rarity, quantity: card.deckCopies ?? owned(card)}) + "</button>";
+      + cardPreview(card) + cardNovelty(card)
+      + CardSummary.render(card, {rarity: card.rarity, quantity: card.deckCopies ?? owned(card), showRestriction}) + "</button>";
   }).join("") + "</div>";
 }
 function deckOptions() {
@@ -766,10 +785,11 @@ function builderCard(card, adding, relation = "") {
   const shortage = !adding && !isList && stock.copies !== null ? Math.max(0, stock.used - stock.copies) : 0;
   return '<div class="builder-card' + (stock.copies === 0 ? ' builder-unowned' : '')
     + '"><button type="button" class="builder-preview" data-action="card" '
-    + idAttr(id) + drag + '>' + cardPreview(card) + '<strong>' + esc(card.name) + '</strong></button><div class="builder-quantity">'
+    + idAttr(id) + drag + '>' + cardPreview(card) + cardNovelty(card) + '<strong>' + esc(card.name) + '</strong></button><div class="builder-quantity">'
     + (relation ? '<span class="builder-relation">' + esc(relation) + '</span>' : "")
     + (!adding ? '<span>' + esc(t("inDraft")) + ' ×' + n(card.deckCopies) + '</span>' : "")
     + '<span>' + esc(t("inCollection")) + (copies === null ? ' —' : ' ×' + n(copies)) + '</span>'
+    + (!isList ? CardSummary.restriction(card.restriction) : "")
     + (adding && !choose && !isList && stock.used && stock.remaining !== null
       ? '<span class="builder-stock">' + esc(t("draftStock")) + ' ×' + n(stock.remaining) + '</span>' : "")
     + (shortage ? '<span class="error">' + esc(t("missingCopies")) + ' · ' + n(shortage) + '</span>' : "")
@@ -992,10 +1012,54 @@ function editorView() {
     + esc(t("cardBinder")) + '</h2></div><div class="builder-toolbelt">' + binderTools
     + (draft.chooseSeed ? '' : '<details class="builder-select-mode"' + (draft.multi ? ' open' : '') + '><summary>'
       + esc(t("bulkSelect")) + '</summary><div class="builder-bulk" id="draft-bulk">' + draftBulk() + '</div></details>')
-    + '</div></div>' + (isList || draft.chooseSeed ? "" : '<p class="builder-drag-help">' + esc(t("draftDragHelp")) + '</p>')
+    + '</div></div>' + (isList ? "" : deckRestrictionsPanel())
+    + (isList || draft.chooseSeed ? "" : '<p class="builder-drag-help">' + esc(t("draftDragHelp")) + '</p>')
     + (related ? '<div id="draft-related" data-card-list="draft-related">' + relatedResults() + '</div>' : '<div id="builder-search"></div>')
     + '</section>'
     + '<div id="suggestion-items">' + suggestionResults() + "</div></div>" + dropTargets + "</div>";
+}
+
+const restrictionTabs = [
+  ["restricted", "Todas", "All"],
+  ["forbidden", "Proibidas", "Forbidden"],
+  ["limited", "Limitadas", "Limited"],
+  ["semi-limited", "Semilimitadas", "Semi-limited"],
+];
+const restrictionTitle = () => prefs.lang === "en" ? "In-game card restrictions" : "Restrições de cartas do jogo";
+function deckRestrictionsPanel() {
+  const selected = state.draft.restrictionScope || "restricted";
+  const tabs = restrictionTabs.map(([id, pt, en]) => '<button type="button" class="button small"'
+    + ' data-action="draft-restriction" data-value="' + id + '" aria-pressed="' + (selected === id) + '">'
+    + esc(prefs.lang === "en" ? en : pt) + '</button>').join("");
+  return '<details class="builder-restrictions" id="draft-restrictions-panel" data-detail-key="draft-restrictions">'
+    + '<summary><img src="' + companionAssetRoot + 'art/filter-game-restrictions.webp" alt="" width="24" height="24" decoding="async">'
+    + esc(restrictionTitle()) + '</summary>'
+    + '<div class="actions builder-restriction-tabs" role="group" aria-label="' + esc(restrictionTitle()) + '">'
+    + tabs + '</div><div id="draft-restrictions-search"></div></details>';
+}
+function syncDraftRestrictions() {
+  const panel = $("draft-restrictions-panel");
+  if (!panel?.open || !state.draft) {
+    restrictionSearch?.destroy();
+    restrictionSearch = null;
+    return;
+  }
+  if (!restrictionSearch) {
+    const draft = state.draft;
+    restrictionSearch = CardSearch.mount($("draft-restrictions-search"), {
+      selection: draft.restrictionSearch ||= CardSearch.stateFor(),
+      scope: {restriction: draft.restrictionScope || "restricted"}, limit: 24,
+      renderItems: items => cardGrid(items, {showRestriction: true}),
+    });
+  }
+}
+function selectDraftRestriction(value) {
+  if (!restrictionSearch || !state.draft || !restrictionTabs.some(([id]) => id === value)) return;
+  state.draft.restrictionScope = value;
+  for (const tab of $("draft-restrictions-panel").querySelectorAll('[data-action="draft-restriction"]')) {
+    tab.setAttribute("aria-pressed", String(tab.dataset.value === value));
+  }
+  restrictionSearch.setScope({restriction: value});
 }
 
 function devicesView() {
@@ -1186,6 +1250,7 @@ const views = { home: dashboard, collection: collectionView, packs: packsView, d
   stats: statsView, history: historyView, achievements: achievementsShowcase, devices: devicesView,
   gallery: galleryView, settings: settingsView };
 let viewSearch;
+let restrictionSearch;
 let logsView;
 let acquisitionPlanner;
 let matchView;
@@ -1233,6 +1298,8 @@ function render({ preserve = true } = {}) {
   cancelDraftDrag();
   viewSearch?.destroy();
   viewSearch = null;
+  restrictionSearch?.destroy();
+  restrictionSearch = null;
   logsView?.destroy();
   logsView = null;
   acquisitionPlanner?.destroy();
@@ -1272,6 +1339,7 @@ function render({ preserve = true } = {}) {
     for (const detail of view.querySelectorAll("details[data-detail-key]")) {
       if (details.has(detail.dataset.detailKey)) detail.open = details.get(detail.dataset.detailKey);
     }
+    syncDraftRestrictions();
     const planner = $("draft-acquisition-planner");
     if (planner) {
       const draft = state.draft;
@@ -2656,6 +2724,7 @@ const actions = {
   "download-ydk": ({ id }) => download("ydk", id),
   "slot-dialog": ({ id }) => openSlotDialog(id),
   "gallery-slot-dialog": ({ id, characterId }) => openSlotDialog(Number(id), Number(characterId)),
+  "draft-restriction": ({ value }) => selectDraftRestriction(value),
   "slot-copy": () => finishSlot(false),
   "gallery-page": ({ direction }) => {
     const delta = Number(direction);
@@ -2860,6 +2929,7 @@ document.addEventListener("error", event => {
 }, true);
 document.addEventListener("pointerdown", () => { if (prefs.sound) void unlockAudio(); }, { passive: true });
 document.addEventListener("toggle", event => {
+  if (event.target.id === "draft-restrictions-panel") syncDraftRestrictions();
   if (event.target.matches?.("[data-deck-avatar-picker][open]")) void getDeckAvatars();
   if (event.target.matches?.(".builder-select-mode") && state.draft) {
     const draft = state.draft;
@@ -2937,10 +3007,9 @@ function acceptState(payload) {
   }
   reloadDiscoveredCatalog();
   state.connection = payload.status;
-  const cutoff = Date.now() - 86400000;
-  const mostRecentCards = events.find(event => Date.parse(event.detected_at || event.saved_at) >= cutoff
-    && event.payload?.card_changes?.some(change => change.delta > 0));
-  state.newCards = new Set((mostRecentCards?.payload?.card_changes || []).filter(change => change.delta > 0).map(change => Number(change.id)));
+  state.newCards = payload.new_cards
+    ? new Map(Object.entries(payload.new_cards).map(([id, until]) => [Number(id), until])) : null;
+  expireNovelty();
   updateConnection();
   if ((connectionChanged || defeatedChanged) && !changed && state.route === "home") render();
   if (connectionChanged && !changed && state.route === "decks" && state.draft) updateDraft(true);
@@ -2969,6 +3038,7 @@ function acceptState(payload) {
   if (state.route === "decks") {
     if (state.draft) {
       updateDraft(true);
+      void restrictionSearch?.refresh();
       void getDeckAvatars();
     }
     else void hydrate();
@@ -2987,7 +3057,10 @@ window.addEventListener("millennium:duel-journal-changed", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clearTimeout(homePacksTimer);
-  else void refreshHomePacks();
+  else {
+    expireNovelty();
+    void refreshHomePacks();
+  }
 });
 
 let reconnect;

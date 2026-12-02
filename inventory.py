@@ -1,6 +1,26 @@
 """Project a save's collection with the installed game's starter cards."""
 
 from collections.abc import Mapping
+from time import time
+
+
+RECENT_CARD_SECONDS = 24 * 60 * 60
+
+
+def recent_card_activity(store, catalog, at=None):
+    stamp = time() if at is None else at
+    starter = getattr(catalog, "starter_owned", {})
+    recent = set()
+    new = {}
+    for row in store.recent_card_gains(stamp - RECENT_CARD_SECONDS):
+        card_id = row["card_id"]
+        if not card_id:
+            continue
+        recent.add(card_id)
+        first_copy = row["first_copy_at"]
+        if first_copy is not None and not starter.get(card_id, 0) and first_copy + RECENT_CARD_SECONDS > stamp:
+            new[card_id] = first_copy + RECENT_CARD_SECONDS
+    return recent, new
 
 
 def project_inventory(snapshot, catalog):

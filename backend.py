@@ -23,7 +23,7 @@ from booster_fifo import register_booster_fifo
 from booster_opening import OpeningError, companion_receipt_for_digest, register_booster_routes
 from campaign_art import register_campaign_art
 from card_images import CardImageCache
-from inventory import project_inventory
+from inventory import project_inventory, recent_card_activity
 from pack_routes import register_pack_routes
 from companion_routes import register_companion_routes
 from decks import register_deck_routes
@@ -43,7 +43,7 @@ BASE=Path(__file__).resolve().parent
 INTERVAL=.25
 LIVE_BOOSTER_INTERVAL = 3
 DEFAULT_PORT=8768
-APP_VERSION = '0.7.30'
+APP_VERSION = '0.7.31'
 LOGGER = logging.getLogger(__name__)
 
 
@@ -125,7 +125,8 @@ class Store:
             CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY, profile TEXT NOT NULL, detected_at TEXT NOT NULL, saved_at TEXT NOT NULL, mtime INTEGER NOT NULL, digest TEXT NOT NULL, payload TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS snapshots_profile ON snapshots(profile,id);
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, profile TEXT NOT NULL, snapshot_id INTEGER, detected_at TEXT NOT NULL, saved_at TEXT NOT NULL, origin TEXT NOT NULL, unique_key TEXT, payload TEXT NOT NULL, UNIQUE(profile,unique_key));
-            CREATE INDEX IF NOT EXISTS events_profile ON events(profile,id);''')
+            CREATE INDEX IF NOT EXISTS events_profile ON events(profile,id);
+            CREATE INDEX IF NOT EXISTS events_profile_detected_at ON events(profile, julianday(detected_at));''')
     @contextmanager
     def connect(self):
         db=sqlite3.connect(self.path,timeout=10)
@@ -188,6 +189,17 @@ class Store:
                     OR json_extract(payload, '$.other_changes.unlocks.after.challenge_states') IS NOT NULL)
                 ORDER BY id DESC''', (self.profile,)):
                 yield {'saved_at': row['saved_at'], 'payload': json.loads(row['payload'])}
+    def recent_card_gains(self, since):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT CAST(json_extract(change.value, '$.id') AS INTEGER) AS card_id,
+                       MAX(CASE WHEN json_extract(change.value, '$.before') = 0
+                           THEN CAST(strftime('%s', event.detected_at) AS INTEGER) END) AS first_copy_at
+                FROM events AS event, json_each(event.payload, '$.card_changes') AS change
+                WHERE event.profile=? AND julianday(event.detected_at) >= julianday(?,'unixepoch')
+                      AND json_extract(change.value, '$.delta') > 0
+                GROUP BY card_id
+            """, (self.profile, since)).fetchall()
     def count(self):
         with self.connect() as db:return db.execute('SELECT COUNT(*) FROM events WHERE profile=?',(self.profile,)).fetchone()[0]
 
@@ -361,6 +373,7 @@ def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, de
                 if "decks" in raw:
                     current["data"]["decks"] = records.game_decks(raw["decks"], store)
             current["profile"] = store.profile
+            _, current["new_cards"] = recent_card_activity(store, catalog)
             current["deck_revision"] = records.revision
             current["catalog_discovery"] = app.state.catalog_discovery()
             current["last_defeated"] = last_defeated(

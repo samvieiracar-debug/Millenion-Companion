@@ -322,6 +322,7 @@ main:has(> .builder-command) {
   background: var(--surface2);
 }
 .builder-preview {
+  position: relative;
   display: block;
   min-width: 0;
   width: 100%;
@@ -335,6 +336,17 @@ main:has(> .builder-command) {
 .builder-preview strong { display: block; padding: 6px; font-size: .74rem; overflow-wrap: anywhere; }
 .builder-preview img { object-fit: contain; pointer-events: none; }
 .builder-unowned .card-preview { filter: grayscale(1); opacity: .68; }
+.builder-restrictions {
+  margin-block: .5rem;
+  padding: .4rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface2);
+}
+.builder-restrictions summary { color: var(--fg); font-weight: 700; cursor: pointer; }
+.builder-restrictions summary img { vertical-align: middle; margin-inline: .15rem .4rem; }
+.builder-restriction-tabs { flex-wrap: wrap; margin-block: .45rem; }
+.builder-restriction-tabs button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 .builder-quantity .builder-stock { color: var(--cyan); }
 .builder-card > .builder-quantity {
   display: grid;

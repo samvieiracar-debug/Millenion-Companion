@@ -13,8 +13,19 @@
     ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[char]);
   const count = value => Number(value).toLocaleString(language());
   const icon = kind => `<img src="${companionAssetRoot}art/booster-card-${kind}.webp" alt="" width="64" height="64" decoding="async">`;
-  const novelty = label => `<img class="card-novelty" src="${companionAssetRoot}art/card-new.webp"
-    alt="${safe(label)}" title="${safe(label)}" width="96" height="96" decoding="async">`;
+  const novelty = (label, until) => `<img class="card-novelty" src="${companionAssetRoot}art/card-new.webp"
+    alt="${safe(label)}" title="${safe(label)}" width="96" height="96" decoding="async"${until ? ` data-novelty-until="${safe(until)}"` : ""}>`;
+  const restrictions = {
+    forbidden: ["Proibida · 0 cópias", "Forbidden · 0 copies"],
+    limited: ["Limitada · 1 cópia", "Limited · 1 copy"],
+    "semi-limited": ["Semilimitada · 2 cópias", "Semi-limited · 2 copies"],
+  };
+  function restriction(kind) {
+    if (!Object.hasOwn(restrictions, kind)) return "";
+    const title = restrictions[kind][language().startsWith("en") ? 1 : 0];
+    return `<span class="card-restriction" data-card-restriction="${kind}"><img src="${companionAssetRoot}art/filter-game-restrictions.webp"
+      alt="" width="20" height="20" decoding="async"><span>${title}</span></span>`;
+  }
   const rarityLabel = (rarity, compact = false) => {
     const kind = rarity === "both" ? "mixed" : rarity;
     if (!["common", "rare", "mixed"].includes(kind)) return "<span></span>";
@@ -39,7 +50,7 @@
       <span class="card-summary-hidden-label">${safe(label)} </span><b>${safe(value)}</b></span>`;
   }
 
-  function render(card, {rarity = "", quantity, status = ""} = {}) {
+  function render(card, {rarity = "", quantity, status = "", showRestriction = false} = {}) {
     const name = card.name || "#" + card.id;
     const kind = word(card.type);
     const ranking = ["link", "rank", "level"].find(field => Number.isInteger(card[field]) && card[field] > 0);
@@ -53,8 +64,9 @@
       ${stats ? `<span class="card-summary-stats">${stats}</span>` : ""}
       ${rarity || Number.isInteger(quantity) ? `<span class="card-summary-meta">${rarityLabel(rarity, true)}
         ${Number.isInteger(quantity) ? `<b title="${safe(word("copies"))}">×${safe(count(quantity))}</b>` : ""}</span>` : ""}
-      ${status ? `<span class="card-summary-status">${safe(status)}</span>` : ""}</span>`;
+      ${status ? `<span class="card-summary-status">${safe(status)}</span>` : ""}
+      ${showRestriction ? restriction(card.restriction) : ""}</span>`;
   }
 
-  window.CardSummary = {render, novelty, points, rarityLabel};
+  window.CardSummary = {render, novelty, restriction, points, rarityLabel};
 })();

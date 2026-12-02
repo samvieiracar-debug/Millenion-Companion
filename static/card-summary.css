@@ -80,6 +80,17 @@
   filter: drop-shadow(1px 2px 2px #130800);
 }
 .card-tile { position: relative; }
+.card-restriction {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  color: var(--muted);
+  font-size: .72rem;
+  line-height: 1.2;
+  text-align: start;
+}
+.card-restriction img { width: 1.2rem; height: 1.2rem; flex: none; }
+.card-restriction[data-card-restriction="forbidden"] { color: var(--danger); }
 
 [data-card-tilt] { perspective: 48rem; }
 .card-tilt-surface {

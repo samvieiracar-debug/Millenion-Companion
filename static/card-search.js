@@ -69,7 +69,8 @@ const CardSearch = (() => {
   let serial = 0;
   const mounted = new WeakMap();
   const art = key => {
-    const asset = key === "series" ? "nav-campaign" : "filter-" + (icons.has(key) ? key : "cards");
+    const asset = key === "series" ? "nav-campaign" : key === "restriction" ? "filter-game-restrictions"
+      : "filter-" + (icons.has(key) ? key : "cards");
     return '<img class="search-art" src="' + companionAssetRoot + 'art/' + asset
       + '.webp" alt="" width="28" height="28" decoding="async">';
   };
@@ -283,7 +284,11 @@ const CardSearch = (() => {
       nextButton.setAttribute("aria-disabled", String(page >= result.pages));
       if (direction) results.dataset.pageMotion = direction < 0 ? "previous" : "next";
       else delete results.dataset.pageMotion;
-      if (result.available === false) {
+      if (scope.restriction && result.restrictions_available === false) {
+        status.textContent = copy("A lista de restrições está indisponível nesta instalação.",
+          "The restriction list is unavailable for this installation.");
+        results.innerHTML = "";
+      } else if (result.available === false) {
         status.textContent = t("noCatalog");
         results.innerHTML = "";
       } else {
