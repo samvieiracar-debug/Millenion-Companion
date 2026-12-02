@@ -1,0 +1,122 @@
+.gallery {
+  display: grid;
+  gap: 17px;
+  min-height: 370px;
+  padding: clamp(14px, 2.5vw, 28px);
+  border: 1px solid #a9884f59;
+  border-radius: 16px;
+  background: linear-gradient(#0b1216e0, #0e1716 660px), url("art/cinematic-gallery.webp") center top / min(1600px, 175vw) auto no-repeat, #0e1716;
+  color: #f2e3c3;
+}
+.gallery-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.gallery-header h1 { margin: 0; color: #fff1d1; font-size: clamp(2.2rem, 5vw, 3.65rem); }
+.gallery-header p, .gallery-record p { margin: 0; color: #c8ccc2; }
+.gallery-unlocked { display: grid; flex: none; text-align: end; }
+.gallery-unlocked strong { color: #8cdece; font: 650 1.45rem var(--display); }
+.gallery-unlocked small { color: #c8ccc2; }
+.gallery-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.gallery-search-controls { display: flex; flex-wrap: wrap; gap: 8px; width: min(100%, 570px); }
+.gallery-search-controls input { flex: 1 1 180px; min-width: 0; }
+.gallery-search-controls input, .gallery-search-controls select {
+  color: #f5dfb5;
+  background: #172322;
+  border-color: #917d54a8;
+}
+.gallery .button:not(.primary) { color: #f3e8d4; background: #182320; border-color: #ae925a59; }
+#gallery-grid { scroll-margin-top: 8px; }
+#gallery-page-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gallery-pager[data-position="bottom"]:not([hidden]) { position: static; margin: 12px auto 0; }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr)); gap: 12px; }
+.gallery-grid-matches { grid-template-columns: repeat(auto-fill, minmax(min(166px, 100%), 1fr)); }
+.gallery-tile {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 138px;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid #917d54a8;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 35%, #33575a89, transparent 74%), url("art/cinematic-panel.webp") center / cover, #1a2828;
+  color: #f5dfb5;
+  text-align: center;
+  text-decoration: none;
+}
+.gallery-tile[href]:hover, .gallery-tile[href]:focus-visible { border-color: #e5bc74; }
+.gallery-tile-matching:focus-within { border-color: #e5bc74; }
+.gallery-tile-link { display: grid; gap: 4px; color: inherit; text-decoration: none; }
+.gallery-tile-link:hover strong { text-decoration: underline; }
+.gallery-match-decks { display: grid; gap: 5px; margin: 5px 0 0; padding: 0; min-width: 0; list-style: none; }
+.gallery-match-decks .button {
+  width: 100%;
+  min-height: 36px;
+  padding: .4rem;
+  font-size: .75rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.gallery-tile small { color: #aee2d7; font-size: .75rem; }
+.gallery-tile.is-locked { border-color: #7d71495e; color: #c0c6bb; font-size: .8rem; }
+.gallery-tile-portrait { height: clamp(83px, 12vw, 122px); position: relative; }
+.gallery-tile-portrait img { width: 100%; height: 100%; object-fit: contain; }
+.gallery-tile.is-locked img { filter: brightness(0) drop-shadow(0 0 1px #d2b67a82); opacity: .8; }
+.gallery-lock {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 13px;
+  border: 2px solid #d9b970;
+  border-radius: 3px;
+  background: #101a1e;
+}
+.gallery-lock::before {
+  content: "";
+  position: absolute;
+  inset: -9px 2px auto;
+  height: 8px;
+  border: 2px solid #d9b970;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+.gallery-profile .gallery-header h1 { margin-top: 12px; }
+.gallery-profile-portrait { width: min(34%, 230px); height: clamp(115px, 28vw, 200px); object-fit: contain; }
+.gallery-record, .gallery-deck {
+  padding: 14px;
+  border: 1px solid #ad92595f;
+  border-radius: 11px;
+  background: linear-gradient(#142023b5, #121d1bd9), url("art/cinematic-panel.webp") center / cover, #182525;
+}
+.gallery-record h2, .gallery-decks h2 { margin-block: 0 12px; font: 650 clamp(1.2rem, 2vw, 1.6rem) var(--display); }
+.gallery-record dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr)); margin: 0 0 12px; }
+.gallery-record dl > div { padding-inline: 10px; }
+.gallery-record dl > div + div { border-inline-start: 1px solid #ad92595f; }
+.gallery-record dd { margin: 0; color: #8cdece; font: 650 1.75rem var(--display); }
+.gallery-record p { font-size: .84rem; }
+.gallery-deck { margin-bottom: 8px; }
+.gallery-deck[data-gallery-featured] { border-color: #e5bc74; scroll-margin-top: 16px; }
+.gallery-deck summary { cursor: pointer; }
+.gallery-deck summary small { margin-inline-start: 12px; color: #aee2d7; }
+.gallery-deck-actions { margin-block-start: 12px; }
+.gallery-deck-body h3 { margin: 14px 0 8px; color: #e5ca91; font-size: .84rem; }
+.gallery-deck-context { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.gallery-deck-context span { padding: 4px 8px; border-radius: 5px; background: #2a3b38; color: #e5deb7; font-size: .78rem; }
+.gallery-deck-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 7px; }
+.gallery-deck-card { min-width: 0; padding: 4px; border: 1px solid #ad925966; border-radius: 6px; background: #132123; color: #f3e5c8; cursor: pointer; }
+.gallery-deck-card > span:last-child { display: block; overflow-wrap: anywhere; font-size: .73rem; padding-block: 4px; }
+.gallery-deck-card:hover { border-color: #dcbb74; }
+
+@media (max-width: 780px) {
+  #gallery-grid { scroll-margin-top: calc(68px + env(safe-area-inset-top, 0px)); }
+  .gallery-deck[data-gallery-featured] { scroll-margin-top: calc(68px + env(safe-area-inset-top, 0px)); }
+}
+
+@media (max-width: 580px) {
+  .gallery-header { align-items: start; }
+  .gallery-header p { font-size: .84rem; }
+  .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .gallery .gallery-grid.gallery-grid-matches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gallery-tile { min-height: 110px; padding: 5px; overflow-wrap: anywhere; font-size: .78rem; }
+  .gallery-tile small { font-size: .68rem; }
+  .gallery-unlocked small { max-width: 81px; font-size: .67rem; }
+}

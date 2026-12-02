@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101011">
+  <title>Millennium Companion</title>
+  <script>const companionAssetRoot = "/static/";</script>
+  <link rel="icon" href="/static/icon.png" type="image/png">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/deck-studio.css">
+  <link rel="stylesheet" href="/static/showcase.css">
+  <link rel="stylesheet" href="/static/activity.css">
+  <link rel="stylesheet" href="/static/pack-studio.css">
+  <link rel="stylesheet" href="/static/booster-opening.css">
+  <link rel="stylesheet" href="/static/device-qr.css">
+  <link rel="stylesheet" href="/static/remaster.css">
+  <link rel="stylesheet" href="/static/mobile-shell.css">
+  <link rel="stylesheet" href="/static/card-filters.css">
+  <link rel="stylesheet" href="/static/duelist-dashboard.css">
+  <link rel="stylesheet" href="/static/intro.css">
+  <link rel="stylesheet" href="/static/duelist-gallery.css">
+  <link rel="stylesheet" href="/static/card-viewer.css">
+  <link rel="stylesheet" href="/static/card-summary.css">
+  <link rel="stylesheet" href="/static/duel-tracker.css">
+  <link rel="stylesheet" href="/static/mobile-density.css">
+  <link rel="stylesheet" href="/static/save-settings.css">
+  <link rel="stylesheet" href="/static/program-logs.css">
+  <link rel="stylesheet" href="/static/deck-acquisition.css">
+  <link rel="stylesheet" href="/static/deck-match-stats.css">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/vendor/qrcodegen-v1.8.0-es6.js" defer></script>
+  <script src="/static/activity.js" defer></script>
+  <script src="/static/program-logs.js" defer></script>
+  <script src="/static/device-qr.js" defer></script>
+  <script src="/static/card-search.js" defer></script>
+  <script src="/static/campaign-art.js" defer></script>
+  <script src="/static/card-viewer.js" defer></script>
+  <script src="/static/card-summary.js" defer></script>
+  <script src="/static/card-motion.js" defer></script>
+  <script src="/static/booster-opening.js" defer></script>
+  <script src="/static/pack-studio.js" defer></script>
+  <script src="/static/deck-comparison.js" defer></script>
+  <script src="/static/deck-acquisition.js" defer></script>
+  <script src="/static/showcase.js" defer></script>
+  <script src="/static/duelist-dashboard.js" defer></script>
+  <script src="/static/duelist-gallery.js" defer></script>
+  <script src="/static/duel-tracker.js" defer></script>
+  <script src="/static/deck-match-stats.js" defer></script>
+  <script src="/static/intro.js" defer></script>
+  <script src="/static/save-settings.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/mobile-shell.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#view">Pular para o conteúdo</a>
+  <aside class="sidebar">
+    <a class="brand" href="#home" aria-label="Millennium Companion">
+      <img class="brand-image" src="/static/icon.png" alt="" width="38" height="38">
+      <span>Millennium<small>COMPANION</small></span>
+    </a>
+    <nav id="nav" aria-label="Navegação principal"></nav>
+    <div class="sidebar-foot">
+      <span class="connection"><i></i><span id="connection-label">Conectando…</span></span>
+      <span id="connection-date"></span>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span class="breadcrumb" id="breadcrumb"></span>
+      <div class="top-actions">
+        <button type="button" class="icon-button" id="theme"></button>
+        <button type="button" class="icon-button" id="bell" aria-pressed="false"></button>
+      </div>
+    </header>
+    <main id="view" tabindex="-1" aria-busy="true"></main>
+  </div>
+  <div class="mobile-nav-backdrop" aria-hidden="true"></div>
+  <button id="menu" class="mobile-nav-trigger" type="button" aria-expanded="false" aria-controls="nav" aria-label="Abrir menu">
+    <img src="/static/icon.png" alt="" width="40" height="40">
+  </button>
+  <dialog id="detail"><div class="dialog-content" id="detail-body"></div></dialog>
+  <dialog id="intro" class="intro" aria-labelledby="intro-title">
+    <div class="intro__frame">
+      <div class="intro__composition">
+        <h1 id="intro-title" class="intro__title"><span>Millennium</span><small>Companion</small></h1>
+        <div class="intro__scarab" aria-hidden="true">
+          <img class="intro__still" src="/static/media/intro-scarab.webp" width="768" height="432" alt="">
+          <video class="intro__video" preload="none" playsinline muted></video>
+        </div>
+      </div>
+      <div class="intro__controls">
+        <button class="button" type="button" data-intro-play hidden>Reproduzir</button>
+        <button class="button" type="button" data-intro-sound aria-pressed="false">Ativar som</button>
+        <button class="button" type="button" data-intro-skip autofocus>Pular intro</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <noscript>O Millennium Companion precisa de JavaScript.</noscript>
+</body>
+</html>

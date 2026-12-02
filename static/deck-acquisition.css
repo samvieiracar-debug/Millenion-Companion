@@ -1,0 +1,196 @@
+.acquisition-planner {
+  min-inline-size: 0;
+  margin-block: .65rem;
+  container: acquisition / inline-size;
+}
+
+.acquisition-planner [hidden] { display: none !important; }
+.acquisition-planner :is(p, dl, dd) { margin: 0; }
+
+.acquisition-content {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--surface);
+}
+
+.acquisition-target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .7rem;
+}
+
+.acquisition-target-image {
+  display: block;
+  inline-size: 3.1rem;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border-radius: .15rem;
+  background: var(--surface2);
+  box-shadow: 0 .15rem .35rem var(--shadow);
+}
+
+.acquisition-target-copy,
+.acquisition-sources,
+.acquisition-scenario {
+  display: grid;
+  min-inline-size: 0;
+  gap: .4rem;
+}
+
+.acquisition-scenario { gap: .7rem; }
+
+.acquisition-field {
+  display: grid;
+  min-inline-size: 0;
+  gap: .3rem;
+  color: var(--fg);
+  font-weight: 650;
+  font-size: .82rem;
+}
+
+.acquisition-field :is(select, input) {
+  min-block-size: 44px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: .9rem;
+}
+
+.acquisition-target-meta,
+.acquisition-source-meta {
+  display: flex;
+  gap: .25rem .6rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  font-size: .8rem;
+  color: var(--muted);
+}
+
+.acquisition-target-meta span { color: var(--gold); }
+.acquisition-target-meta button { min-block-size: 36px; }
+
+.acquisition-sources {
+  padding-block: .65rem .5rem;
+  border-block: 1px solid var(--line);
+}
+
+.acquisition-source-label {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.acquisition-pack-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  margin-inline-start: auto;
+  color: var(--cyan);
+}
+
+.acquisition-quantity {
+  display: grid;
+  grid-template-columns: minmax(8rem, .6fr) minmax(0, 1fr);
+  align-items: end;
+  gap: .45rem .65rem;
+  min-inline-size: 0;
+}
+
+.acquisition-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(min-content, 1.75fr);
+  gap: .25rem;
+}
+
+.acquisition-presets .button {
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding-inline: .4rem;
+  white-space: nowrap;
+}
+
+.acquisition-presets button[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: var(--gold-wash);
+  color: var(--gold);
+}
+
+.acquisition-budget,
+.acquisition-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+
+.acquisition-budget > div,
+.acquisition-metrics > div {
+  display: grid;
+  min-inline-size: 0;
+  gap: .3rem;
+  padding: .55rem .65rem;
+  border-radius: .4rem;
+  background: var(--surface2);
+}
+
+.acquisition-budget dt,
+.acquisition-metrics dt {
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.35;
+}
+
+.acquisition-budget dd,
+.acquisition-metrics dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.acquisition-outcome {
+  display: grid;
+  gap: .35rem;
+  padding: .7rem;
+  border: 1px solid color-mix(in srgb, var(--cyan) 44%, var(--line));
+  border-radius: .55rem;
+  background: color-mix(in srgb, var(--cyan-wash) 48%, var(--surface));
+}
+
+.acquisition-outcome h3 {
+  margin: 0;
+  font: 700 .86rem/1.25 var(--body);
+}
+
+.acquisition-metrics > div:only-of-type,
+.acquisition-metrics > div:has(+ [hidden]) { grid-column: 1 / -1; }
+.acquisition-metrics > div { align-content: space-between; }
+.acquisition-metrics dd { color: var(--cyan); font-size: 1.32rem; }
+.acquisition-metrics progress { inline-size: 100%; block-size: .42rem; accent-color: var(--cyan); }
+.acquisition-message, .acquisition-limit, .acquisition-outcome-note { color: var(--muted); font-size: .8rem; }
+.acquisition-message { padding: .35rem .15rem; }
+.acquisition-retry { margin-block-end: .4rem; }
+
+.acquisition-model { min-inline-size: 0; }
+.acquisition-model summary { min-block-size: 32px; align-content: center; font-size: .82rem; }
+.acquisition-method { display: grid; align-items: start; gap: .65rem; padding: .35rem .1rem; color: var(--muted); font-size: .79rem; }
+.acquisition-method > a { inline-size: fit-content; color: var(--cyan); }
+.acquisition-draws { margin: 0; padding-inline-start: 1.1rem; }
+
+@container acquisition (max-width: 390px) {
+  .acquisition-quantity { grid-template-columns: minmax(0, 1fr); }
+  .acquisition-field input { max-inline-size: 9rem; }
+}
+
+@container acquisition (max-width: 260px) {
+  .acquisition-content { padding: .55rem; }
+  .acquisition-target-image { inline-size: 2.15rem; }
+  .acquisition-metrics { grid-template-columns: minmax(0, 1fr); }
+}

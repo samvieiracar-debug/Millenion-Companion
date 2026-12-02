@@ -1,0 +1,32 @@
+.device-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+
+.device-invite-link {
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.device-qr {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  width: min(100%, 13rem);
+  margin: 0;
+  color: var(--muted);
+  font-size: .85rem;
+  text-align: center;
+}
+
+.device-qr svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  stroke: none;
+  forced-color-adjust: none;
+}
