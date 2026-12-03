@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Testes mantidos localmente
+/test_*.py
+/tests_decks.py
+/tests/
+
+# Arquivos gerados pelo build
+/build/
+/dist/
+/desktop/bin/
+/desktop/obj/
+/outputs/
+
+# Saves, bancos e preferências locais
+/data/
+save-backups/
+savegame.dat
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.log
+update-source.json
+
+# Credenciais e certificados privados
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12

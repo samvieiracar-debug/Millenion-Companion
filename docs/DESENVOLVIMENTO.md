@@ -6,7 +6,7 @@
 
 No Windows, execute [Iniciar.cmd](../Iniciar.cmd) para abrir a versão de desenvolvimento no navegador. O script usa Python 3.10 ou superior e prepara um ambiente virtual com as dependências de [requirements.txt](../requirements.txt).
 
-Instale as dependências de teste e execute a descoberta da suíte. O padrão inclui `tests_decks.py`.
+A suíte automatizada é mantida localmente. Em uma cópia de desenvolvimento que inclua a suíte, instale as dependências de teste e execute a descoberta. O padrão inclui `tests_decks.py`.
 
 ```powershell
 python -m pip install -r requirements.txt httpx
