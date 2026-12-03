@@ -2,8 +2,8 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Millennium Companion" Manufacturer="Millennium Companion"
-           Version="0.7.36" Language="1046" Scope="perUser"
-           ProductCode="{9E54A597-2A2E-4A03-A23C-19CC07DAE1DF}"
+           Version="0.7.37" Language="1046" Scope="perUser"
+           ProductCode="{CEE3CF64-FAD2-47AD-8A8C-8F4162F02915}"
            UpgradeCode="{C0CA6084-21DC-4756-AD58-E9917CE51F06}">
     <MajorUpgrade Schedule="afterInstallInitialize" MigrateFeatures="yes"
                   DowngradeErrorMessage="Uma versão mais recente do Millennium Companion já está instalada." />
@@ -69,7 +69,7 @@
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
         <Control Id="Description" Type="Text" X="25" Y="25" Width="322" Height="20"
-                 Transparent="yes" NoPrefix="yes" Text="O instalador vai atualizar o Companion para a v9.11.3." />
+                 Transparent="yes" NoPrefix="yes" Text="O instalador vai atualizar o Companion para a v9.11.4." />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15"
                  Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Instalação do Millennium Companion encontrada" />
         <Control Id="FolderLabel" Type="Text" X="25" Y="77" Width="322" Height="15" Text="Pasta da instalação" />

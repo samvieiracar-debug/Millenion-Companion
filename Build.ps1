@@ -43,7 +43,7 @@ try {
 
     $desktopPath = Join-Path $temporaryPath 'desktop'
     $desktopIntermediate = (Join-Path $temporaryPath 'desktop-obj') + '/'
-    & $Dotnet build desktop/MillenniumCompanion.csproj --nologo -c Release -o $desktopPath "-p:BaseIntermediateOutputPath=$desktopIntermediate" -p:Version=0.7.36
+    & $Dotnet build desktop/MillenniumCompanion.csproj --nologo -c Release -o $desktopPath "-p:BaseIntermediateOutputPath=$desktopIntermediate" -p:Version=0.7.37
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar a janela do Millennium Companion.' }
 
     $server = Join-Path $temporaryPath 'MillenniumServer.exe'
@@ -51,7 +51,7 @@ try {
     if (-not (Test-Path -LiteralPath $loader -PathType Leaf)) {
         $loader = Join-Path $desktopPath 'runtimes/win-x64/native/WebView2Loader.dll'
     }
-    $installer = Join-Path $outputPath 'MillenniumCompanion-0.7.36-x64.msi'
+    $installer = Join-Path $outputPath 'MillenniumCompanion-0.7.37-x64.msi'
     & $Wix build Millennium.wxs -arch x64 -culture pt-BR -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d "DesktopPath=$desktopPath" -d "WebViewLoader=$loader" -d "ServerExe=$server" -d "UpdateActionsDll=$updateActions" -pdbtype none -out $installer
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar o instalador MSI.' }
 }

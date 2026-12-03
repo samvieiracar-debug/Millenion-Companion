@@ -80,7 +80,7 @@ class ApplyInput(RequestData):
 
 
 class CatalogLookup(RequestData):
-    mode: Literal["id", "name", "effect", "passcode", "archetype", "function", "related", "pool", "opening"]
+    mode: Literal["id", "name", "effect", "passcode", "archetype", "function", "related", "pool", "opening", "deck_memory"]
     query: str = Field(default="", max_length=120)
     ids: list[CardId] = Field(default_factory=list, max_length=20)
     section: Literal["any", "main", "extra"] = "any"
@@ -130,7 +130,7 @@ GENERAL_SCHEMA = GeneralReply.model_json_schema()
 SCOPE_SCHEMA = ScopeDecision.model_json_schema()
 SCOPE_PROMPT = """Classifique o pedido atual para um consultor exclusivo de Yu-Gi-Oh! Legacy of the Duelist: Link Evolution.
 Retorne {"scope":"game"} para cartas, regras, montagem, campanha, coleção, estatísticas, recursos
-do jogo e do Millennium Companion relacionados ao jogo, ou uma continuação que se refira às
+do jogo e do Millennium Companion relacionados ao jogo, memória de baralhos, ou uma continuação que se refira às
 últimas mensagens ou a um baralho ativo. Uma saudação curta, agradecimento, ou pergunta sobre
 o que o consultor pode fazer neste jogo também pode continuar como game.
 Retorne {"scope":"off_topic"} para outros jogos, pedidos gerais fora do jogo, pedidos mistos que
@@ -181,8 +181,12 @@ preservada junto com a citação curta."""
 
 GENERAL_PROMPT = """Esta é a conversa geral do jogo. Ajude com regras, estratégia, cartas, coleção,
 aquisição, campanha, desafios e estatísticas. Use kind=answer para recomendações gerais em prosa,
-sem operações em changes. Você não tem acesso a um baralho aberto nesta conversa. Se a pergunta
-depender de um baralho específico, explique como continuar na conversa daquele baralho.
+sem operações em changes. Use kind=lookup com mode=deck_memory e query com o nome ou a chave do
+baralho para consultar em leitura as decisões e mensagens registradas na conversa daquele baralho.
+Use query vazia para listar os baralhos. Confirme o nome se houver mais de uma correspondência.
+Memória registra o que foi discutido, não confirma efeitos, regras ou a composição atual do baralho.
+Nomeie o baralho ao usar essa memória e confirme dados de cartas pelo catálogo. Oriente a abrir
+o montador daquele baralho quando quiser propor mudanças aplicáveis.
 Use game_progress para responder sobre dados reais do perfil atual. Respeite o estado da fonte,
 distinga contagens do save e do diário, e sinalize dados indisponíveis ou desatualizados.
 Para perguntas sobre progresso, use os totais e o estado das fases quando disponíveis. Use buscas
@@ -546,6 +550,39 @@ def prompt_history(db, profile, thread):
     return recent, [json.loads(first["payload"]), *tail]
 
 
+def deck_memory_lookup(db, profile, game_decks, lookup):
+    decks = {f"game-{deck['slot']}": deck["name"] for deck in game_decks if deck.get("name")}
+    for row in db.execute("SELECT id, payload FROM companion_records WHERE profile=? AND kind='decks'", (profile,)):
+        name = json.loads(row["payload"]).get("name")
+        if name:
+            decks[f"local-{row['id']}"] = name
+    query = search_key(lookup.query)
+    entries = [{"thread": thread, "name": name} for thread, name in sorted(
+        decks.items(), key=lambda item: (search_key(item[1]), item[0]))]
+    exact = [entry for entry in entries if query in (search_key(entry["thread"]), search_key(entry["name"]))]
+    matches = exact or [entry for entry in entries if query in search_key(entry["name"])]
+    start = (lookup.page - 1) * 12
+    result = {"status": "list" if not query else "no_match" if not matches else "choose_deck",
+              "total": len(matches), "decks": matches[start:start + 12]}
+    if not query or len(matches) != 1 or lookup.page != 1:
+        return result
+    selected = matches[0]
+    row = db.execute("SELECT payload FROM toth_threads WHERE profile=? AND thread=?",
+                     (profile, selected["thread"])).fetchone()
+    if row is None:
+        return {**result, "status": "no_memory", "deck": selected}
+    state = json.loads(row["payload"])
+    rows = db.execute("""SELECT payload FROM toth_messages
+                         WHERE profile=? AND thread=? AND json_extract(payload, '$.kind') IS NOT 'refusal'
+                         ORDER BY id DESC LIMIT 8""", (profile, selected["thread"])).fetchall()
+    messages = [json.loads(row["payload"]) for row in reversed(rows)]
+    compact = [{"role": message["role"], "text": message.get("text", "")[:550]} for message in messages]
+    facts = recent_context(state.get("facts", []), 2700)
+    recent = recent_context(compact, 3300)
+    return {"status": "available" if facts or recent else "no_memory", "deck": selected,
+            "recorded_facts": facts, "recent_messages": recent}
+
+
 def active_deck_check(deck, seed_id, cards, inventory):
     if deck is None:
         return None
@@ -744,7 +781,7 @@ def fallback_reply(error, body, *, general):
 
 
 async def request_plan(providers, state, recent, older, catalog, catalog_index, inventory, body, authorize_next,
-                       progress=None):
+                       progress=None, load_deck_memory=None):
     cards = catalog.cards
     deck_counts = deck_cards(state["deck"]) if state["deck"] is not None else Counter()
     context = context_for(state, recent, older, cards, catalog, inventory, body, deck_counts, progress)
@@ -781,6 +818,17 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                 raise DeckPlanError("invalid_lookup", "Use os dados já retornados e responda sem novas buscas.")
             lookup_rounds += 1
             for lookup in reply.searches:
+                if lookup.mode == "deck_memory":
+                    if load_deck_memory is None:
+                        raise DeckPlanError("invalid_lookup", "Consulte apenas a conversa atual do baralho.")
+                    memory = load_deck_memory(lookup)
+                    size = len(encode(memory))
+                    if lookup_size + size <= LOOKUP_BUDGET:
+                        lookup_size += size
+                    else:
+                        memory = {"status": "budget_reached"}
+                    searches.append({"query": lookup.model_dump(), "deck_memory": memory})
+                    continue
                 if lookup.mode == "opening":
                     searches.append({"query": lookup.model_dump(), **opening_lookup(lookup, state["deck"], cards)})
                     continue
@@ -970,6 +1018,8 @@ def register_deck_ai(app, monitor, catalog, access, providers):
             if source is not None:
                 if state["deck"] is None:
                     fail(409, "thread_move_empty", "O rascunho ainda não está vinculado a uma conversa.")
+                if (profile, source) in inflight:
+                    fail(409, "turn_pending", "Aguarde a resposta em andamento neste rascunho.")
                 if target["deck"] is not None or target["facts"] or DeckThreads.has_history(db, profile, thread):
                     fail(409, "thread_move_conflict", "O baralho local já possui uma conversa.")
                 DeckThreads.move(db, profile, source, thread)
@@ -1027,12 +1077,18 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                 reply = refusal(body.language)
             else:
                 progress = None
+                load_deck_memory = None
                 if thread == GENERAL_THREAD:
                     tracker = getattr(app.state, "duel_tracker", None)
                     journal = tracker.statistics_for(profile) if tracker is not None else None
                     progress = game_progress(snapshot, catalog, inventory, connection, journal)
+
+                    def load_deck_memory(lookup):
+                        with store.connect() as db:
+                            return deck_memory_lookup(db, profile, (snapshot or {}).get("decks", []), lookup)
+
                 reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
-                                           body, authorize_next, progress)
+                                           body, authorize_next, progress, load_deck_memory)
             current_settings = await authorize_next()
             with monitor.lock, store.connect() as db:
                 if monitor.store is not store:

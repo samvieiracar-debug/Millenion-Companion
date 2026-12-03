@@ -148,17 +148,17 @@ const DeckAI = (() => {
   const profileBackup = () => state.profile ? "deck-ai-previous-draft." + state.profile : "";
   const hasBackup = () => Boolean(profileBackup() && stored(profileBackup(), null));
 
-  function accept(value) {
-    if (value && value.thread !== ui.thread) return;
-    ui.value = value;
+  function accept(value, session = ui) {
+    if (value && value.thread !== session.thread) return;
+    session.value = value;
     const proposal = value?.proposal;
-    if (proposal?.id !== ui.selectedProposal) {
-      ui.selectedProposal = proposal?.id;
-      ui.selected.clear();
+    if (proposal?.id !== session.selectedProposal) {
+      session.selectedProposal = proposal?.id;
+      session.selected.clear();
     }
     const ids = [...(value?.seed_id ? [value.seed_id] : []), ...(proposal?.changes || []).map(change => change.card_id)];
-    if (ids.some(id => !state.cards.has(Number(id)))) void fetchCards(ids).then(() => {
-      if (ui.open && ui.value === value) renderBoard();
+    if (session === ui && ui.open && ids.some(id => !state.cards.has(Number(id)))) void fetchCards(ids).then(() => {
+      if (ui === session && ui.open && ui.value === value) renderBoard();
     });
   }
 
@@ -173,40 +173,38 @@ const DeckAI = (() => {
     if (session === ui && generation === ui.generation) accept(value);
   }
 
-  async function perform(busy, fn, { refreshOnConflict = true } = {}) {
+  async function perform(busy, fn, { refreshOnConflict = true, background = false } = {}) {
     if (ui.inFlight) return;
     const session = ui;
     const generation = session.generation;
-    const current = () => session === ui && generation === ui.generation;
-    ui.inFlight = true;
-    ui.busy = busy;
-    ui.error = "";
-    ui.notice = "";
-    renderBoard();
+    const current = () => (background || session === ui) && generation === session.generation;
+    const renderCurrent = () => { if (session === ui && session.open) renderBoard(); };
+    Object.assign(session, { inFlight: true, busy, error: "", notice: "" });
+    renderCurrent();
     try {
       await fn(current);
     } catch (error) {
       if (!current()) return;
       if (error.name === "AbortError" && busy === "deckAiSending") {
-        ui.notice = t("deckAiCanceled");
+        session.notice = t("deckAiCanceled");
       } else if (!host && error.status === 403) {
-        accept(null);
-        ui.error = t("deckAiHostOnly");
+        accept(null, session);
+        session.error = t("deckAiHostOnly");
       } else if (error.status === 409 && refreshOnConflict) {
         const value = await readThread(session.thread).catch(() => session.value);
         if (!current()) return;
-        accept(value);
+        accept(value, session);
         if (busy === "deckAiSending" && ["revision_conflict", "stale_revision", "deck_ai_revision", "profile_changed", "request_id_conflict"].includes(error.code)) {
-          ui.lastSubmit = null;
+          session.lastSubmit = null;
         }
-        ui.error = error.code && !["revision_conflict", "stale_revision", "deck_ai_revision"].includes(error.code)
+        session.error = error.code && !["revision_conflict", "stale_revision", "deck_ai_revision"].includes(error.code)
           ? error.message : t("deckAiConflict");
-      } else ui.error = error.message;
+      } else session.error = error.message;
     } finally {
       if (current()) {
-        ui.inFlight = false;
-        ui.busy = "";
-        renderBoard();
+        session.inFlight = false;
+        session.busy = "";
+        renderCurrent();
       }
     }
   }
@@ -584,12 +582,11 @@ const DeckAI = (() => {
   function close(restore = true) {
     if (!ui.open) return;
     ui.open = false;
-    ui.generation += 1;
-    if (ui.turnAbort) {
-      ui.turnAbort.abort();
-      ui.notice = t("deckAiCanceled");
+    if (!ui.turnAbort) {
+      ui.generation += 1;
+      Object.assign(ui, { inFlight: false, busy: "", pendingTurn: null });
     }
-    Object.assign(ui, { inFlight: false, busy: "", turnAbort: null, pendingTurn: null, stickToEnd: false });
+    ui.stickToEnd = false;
     ui.beforeFocus = null;
     const scroller = part(".deck-ai-scroll");
     if (scroller.clientHeight) ui.scroll = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 32 ? null : scroller.scrollTop;
@@ -614,7 +611,13 @@ const DeckAI = (() => {
 
   async function finishPromotion(destination, profile = state.profile) {
     const storageKey = promotionKey(profile, destination);
-    const promotion = stored(storageKey, null);
+    let promotion = stored(storageKey, null);
+    const pending = threads.get(promotion?.source)?.turnCompletion;
+    if (pending) {
+      await pending;
+      if (profile !== state.profile) return;
+      promotion = stored(storageKey, null);
+    }
     if (!promotion) return;
     const { source, deck } = promotion;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -647,11 +650,15 @@ const DeckAI = (() => {
     if (ui.thread === source) close(false);
     const deck = { key: destination, name: saved.name, ...draftContents({ record: saved }) };
     remember(promotionKey(profile, destination), { source, deck });
-    try { await finishPromotion(destination, profile); }
-    catch (error) {
-      if (threads.get(source)?.value?.deck) showToast(t("deckAiPromotionPending"));
-      if ([403, 404].includes(error.status) && !threads.has(source)) remember(promotionKey(profile, destination), null);
-    }
+    const finish = async () => {
+      try { await finishPromotion(destination, profile); }
+      catch (error) {
+        if (threads.get(source)?.value?.deck) showToast(t("deckAiPromotionPending"));
+        if ([403, 404].includes(error.status) && !threads.has(source)) remember(promotionKey(profile, destination), null);
+      }
+    };
+    if (threads.get(source)?.turnCompletion) void finish();
+    else await finish();
   }
 
   function updateSelection() {
@@ -734,23 +741,24 @@ const DeckAI = (() => {
     if (part("#deck-ai-send").disabled || !prompt) return;
     const body = retry || { revision: ui.value.revision, text: prompt, request_id: freshKey(),
       allow_partial: ui.partial, allow_missing: ui.missing, language: prefs.lang === "en" ? "en" : "pt" };
+    const session = ui;
     const controller = new AbortController();
-    ui.turnAbort = controller;
-    ui.lastSubmit = { body };
-    ui.pendingTurn = body;
-    ui.stickToEnd = true;
+    Object.assign(session, { turnAbort: controller, lastSubmit: { body }, pendingTurn: body, stickToEnd: true });
     part(".deck-ai-options").open = false;
-    await perform("deckAiSending", async current => {
-      const value = await writeThread("turn", "POST", body, controller.signal);
+    const task = perform("deckAiSending", async current => {
+      const value = await writeThread("turn", "POST", body, controller.signal, session.thread);
       if (!current()) return;
-      ui.pendingTurn = null;
-      accept(value);
-      ui.text = "";
-      ui.lastSubmit = null;
-    });
-    if (ui.turnAbort === controller) {
-      ui.turnAbort = null;
-      ui.pendingTurn = null;
+      session.pendingTurn = null;
+      accept(value, session);
+      session.text = "";
+      session.lastSubmit = null;
+    }, { background: true });
+    session.turnCompletion = task;
+    try { await task; }
+    finally {
+      if (session.turnAbort === controller) {
+        Object.assign(session, { turnAbort: null, pendingTurn: null, turnCompletion: null });
+      }
     }
   }
 
@@ -1156,6 +1164,10 @@ const DeckAI = (() => {
     },
     resetProfile: () => {
       close(false);
+      for (const session of threads.values()) {
+        session.generation += 1;
+        session.turnAbort?.abort();
+      }
       threads.clear();
       ui = threadState("general");
     },
