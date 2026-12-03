@@ -1,71 +1,47 @@
-# Millennium Companion v9.10.3 · pacote 0.7.32
+# Millennium Companion
 
-Painel independente para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows e na Steam (app 1150640).
+Um painel para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows. Explore as cartas e os boosters da sua coleção, monte baralhos e acompanhe a campanha e os resultados do seu save. Você também pode acessar o painel pelo navegador do celular na mesma rede.
 
-## Abrir
+**[Baixar para Windows x64](https://github.com/samvieiracar-debug/Millenion-Companion/releases/latest)** · [Guia de uso](docs/GUIA.md) · [Guia técnico](docs/DESENVOLVIMENTO.md)
 
-Execute o MSI de 64 bits. Na primeira instalação, escolha a pasta e marque **Criar um atalho na Área de Trabalho** se quiser. Para atualizar, abra o MSI, confira a pasta da instalação encontrada e clique em **Atualizar**. O instalador usa o mesmo destino e mantém a escolha do atalho. Feche a janela do Companion antes de atualizar. O jogo pode continuar aberto. Na última tela, deixe **Abrir a pasta da instalação** marcado para abrir a pasta ao clicar em **Concluir**.
+![Central do duelista com saldo em DP, taxa de vitórias, dano médio e o baralho Guardiões do Milênio em destaque](docs/imagens/central.webp)
 
-Abra **Millennium Companion** pelo menu Iniciar ou pelo atalho da Área de Trabalho, se criado. O aplicativo abre em uma janela própria com o Microsoft Edge WebView2 Runtime e .NET Framework 4.8. O instalador inclui o servidor local com o Python e as dependências. Pela pasta de código, **Iniciar.cmd** inicia a versão de desenvolvimento no navegador com Python 3.10 ou superior.
+## Primeiros passos
 
-A janela do Windows verifica atualizações no GitHub a cada abertura. Quando aparecer uma versão mais nova, **Baixar e atualizar** verifica o MSI por SHA-256, versão e identidade do produto. Depois, o Companion fecha e abre o instalador para você confirmar. Em **Configurações → Atualizações do Companion → Avançado**, você pode salvar outro repositório público do GitHub ou restaurar a fonte padrão, `samvieiracar-debug/Millenion-Companion`.
+1. Na página de download, baixe o **MSI x64** da última release e execute o instalador.
+2. Abra **Millennium Companion** pelo Menu Iniciar. Em **Configurações → Fonte de dados**, confira o save detectado. Você pode usar a busca automática, escolher o arquivo no Explorador ou arrastá-lo para a janela.
+3. Confira **Catálogo do jogo** nas Configurações. Se estiver indisponível, indique a pasta que contém `YGO_2020.dat` e `YGO_2020.toc`.
+4. Comece pela **Coleção**, pela **Campanha** ou por **Baralhos**. Para abrir no celular, ative o acesso em **Dispositivos** e escaneie o QR Code na mesma rede Wi-Fi.
 
-Para distribuir uma atualização, publique uma **Release** estável no GitHub e anexe o MSI x64 gerado pelo build, com o nome `MillenniumCompanion-<versão do pacote>-x64.msi`. O Companion usa o SHA-256 informado pelo GitHub e compara a versão numérica do pacote. A tag pode continuar usando a versão pública, como `v9.10.1`.
+## O que você encontra
 
-Para remover o aplicativo, abra **Desinstalar Millennium Companion** pelo menu Iniciar ou pela pasta de instalação. O desinstalador preserva o histórico, as listas e os baralhos salvos no banco local do Companion.
+| Área | O que dá para fazer |
+| --- | --- |
+| **Coleção e boosters** | Buscar por nome, efeito ou código, localizar as origens de uma carta e acompanhar quanto falta para completar cada pacote. |
+| **Baralhos** | Editar o próprio slot do jogo, montar listas no Companion e planejar a aquisição das cópias que faltam. |
+| **Campanha e galeria** | Acompanhar o progresso normal e reverso e encontrar quais baralhos de personagens usam uma carta. |
+| **Duelos e estatísticas** | Consultar vitórias, dano médio e resultados por baralho, além de registrar partidas offline no diário. |
 
-Em **Configurações**, escolha o save pelo Explorador, arraste o arquivo para a janela do Companion ou toque em **Buscar automaticamente**. O Companion monitora o arquivo no local escolhido, valida o formato e grava a preferência. A busca tenta primeiro o perfil ativo da Steam, depois os saves detectados em outras pastas. Para definir caminhos iniciais pelo terminal, passe `--save "D:\caminho\savegame.dat"` ou `--game-dir "D:\caminho\do\jogo"` para `Iniciar.cmd` ou `MillenniumCompanion.exe`. Fechar a janela também encerra o serviço local e o pareamento.
+## Fluxo de uso
 
-## Usar
+```mermaid
+flowchart LR
+    A["Instalar e abrir no Windows"] --> B["Conectar o save e validar o catálogo"]
+    B --> C["Abrir a Central do duelista"]
+    C --> D["Explorar coleção e boosters"]
+    C --> E["Montar ou editar baralhos"]
+    C --> F["Consultar campanha e estatísticas"]
+    C --> G["Parear o celular por QR Code ou link"]
+```
 
-- **Catálogo do jogo.** O Companion procura os arquivos de dados do Link Evolution ao abrir e ao conectar um save quando falta catálogo. A busca passa por instalações da Steam e outros discos locais. Em **Configurações → Catálogo do jogo**, confira quantos boosters foram carregados ou use **Buscar catálogo** para procurar novamente com o mesmo save. Se a busca não encontrar os arquivos, use **Escolher pasta do jogo** e indique a pasta que contém `YGO_2020.dat` e `YGO_2020.toc`.
-- **Introdução.** A animação toca até o fim a cada abertura. Use **Pular intro** para sair na hora ou desative a introdução em **Configurações**.
-- **Janela e cache.** Em **Configurações**, selecione **Janela**, **Sem bordas** ou **Tela cheia**. Resolução e proporção automáticas usam o monitor atual. Os ajustes da janela e o cache da interface ficam no perfil local do Companion. A troca de versão atualiza os arquivos da interface e preserva os dados já salvos nesse perfil. Os aparelhos pareados continuam usando o próprio navegador.
-- **Atalho na Steam.** Em **Configurações**, use **Adicionar à biblioteca Steam** para abrir o seletor de jogos externos. Cole o caminho do executável em **Procurar** e confirme na Steam. [Ajuda da Steam](https://help.steampowered.com/pt-br/faqs/view/4B8B-9697-2338-40EC)
-- **No celular.** Toque no escaravelho flutuante para abrir a navegação. O layout se adapta à largura disponível e à orientação da tela.
-- **Fichas das cartas.** Tipo, atributos e raridade ocupam posições fixas nas miniaturas. O emblema de novidade dura 24 horas após a confirmação da primeira cópia. Use **Recém-adquiridas** na busca para encontrar também as cópias extras recebidas no período.
-- **Painel.** Saldo de DP, coleção, alterações observadas no save e baralho em destaque. Na estante de baralhos, escolha o primeiro slot ocupado do jogo, um baralho das duas estantes ou o último baralho que você marcou como usado. Clique no destaque para abrir a composição. O save registra o último duelo, sem identificar qual baralho você usou.
-- **Central do duelista.** A vitrine abre diretamente cada booster. As capas da campanha levam à série e mostram o progresso normal e reverso. O baralho em destaque mostra o avatar escolhido acima do leque. **Rostos** leva à ficha do último oponente derrotado identificado pelo histórico.
-- **Coleção.** Use a mesma busca por nome, efeito ou código na Coleção, na página de um booster e nos editores. Em **Filtros avançados**, abra o grupo de opções que quer usar. As seleções permanecem visíveis em chips enquanto você abre outros grupos. O inventário soma as cópias iniciais ao que o save registra. As imagens mostram a carta inteira, ficam em cache depois do primeiro carregamento e podem exibir edições diferentes do jogo. O texto acompanha os idiomas presentes na instalação. [Fonte das imagens de cartas](https://ygoprodeck.com/api-guide/)
-- **Pacotes.** Abra um, dez ou monte uma pilha personalizada com boosters diferentes até onde o DP disponível permitir. Confira o custo e o saldo, rasgue a embalagem com o dedo ou mouse e veja as cartas por booster. A compra exige loja e boosters liberados. Cada abertura aceita fica na fila do perfil e reserva o valor da compra. O Companion grava os pedidos em ordem quando a sessão permite e libera novas aberturas enquanto aguarda a gravação. As cartas vêm dos pools da instalação e o sorteio segue o modelo informado na sala.
-- **Arte dos boosters.** O fundo dentro da embalagem acompanha a série do pacote. As seis cenas originais foram criadas com ImageGen e ficam atrás do retrato na Central e na sala de abertura.
-- **Fila de aberturas.** A fila reaparece ao reabrir o Companion. Cada pedido conserva seu recibo e as cartas sorteadas. A sala mostra o saldo já descontado dos DP reservados. O Companion confirma a gravação de cada pedido no save antes de aplicar o seguinte. Se o saldo ou o catálogo mudar, um pedido sem condições de ser gravado recebe um aviso na fila.
-- **Abertura no celular.** Pareie o dispositivo pelo link ou QR e ative a permissão de gastar DP em **Dispositivos** no PC. Ela expira ao encerrar a sessão de pareamento. A simulação fica disponível sem permissão de gravação.
-- **Baralhos e listas.** Abra um baralho do jogo, escolha **Editar** e use **Salvar** para atualizar o próprio slot. Os baralhos da estante do Companion têm um seletor de slot ao escolher **Gravar no jogo**. Busque cartas relacionadas a uma carta-base, veja quais boosters cobrem as faltantes e arraste a carta para a seção desejada. No celular, use a alça de arrasto ou **Adicionar**. A comparação mostra composição e chances de encontrar cartas escolhidas na mão inicial.
-- **Capa e dono do baralho.** Edite o nome do dono e escolha um avatar dos personagens desbloqueados na Galeria. O jogo recebe o título e o avatar quando o personagem também estiver liberado lá. A estante e a ficha mostram o nome do dono salvo no Companion. Para devolver uma cópia, arraste a carta da composição até **Cartas disponíveis**. No celular, use a alça e solte na área de devolução.
-- **Mesa de montagem.** Em telas largas, use a composição e o catálogo lado a lado. O dono, o avatar e o slot ficam numa seção recolhível. No celular, alterne entre a busca e a composição pelas abas do editor.
-- **Restrições de cartas.** No montador, expanda **Restrições de cartas do jogo** para consultar a lista instalada e as categorias **Proibidas**, **Limitadas** e **Semilimitadas**, com seus respectivos limites de cópias.
-- **Gravação com o jogo aberto.** No build Steam 4815132, o Companion pode pedir ao jogo para gravar ajustes de deck e compras de booster no menu principal e nas telas de seleção de séries e duelos da campanha. Durante um duelo ou se o jogo ainda não tiver sincronizado o save, a operação aguarda. O editor confirma a gravação pelo slot editado. Se o jogo demorar para gravar o arquivo, o editor consulta a confirmação a cada 3 segundos sem repetir a escrita. O Companion confere o perfil Steam ativo e cria um backup em `save-backups` ao lado do banco. **Exportar cópia** permite baixar o save alterado como arquivo separado.
-- **Ficha de carta.** Navegue pelas setas, deslize sobre a imagem no celular ou use as setas do teclado. No editor, a ficha também permite adicionar a carta ou usá-la como base.
-- **Tipos de carta.** O filtro e a ordenação por tipo distinguem monstros normais, de efeito, de ritual, fusão, sincro, Xyz, Link e pêndulo. O filtro **Efeito do monstro** pode ser combinado com o tipo, como **Fusão** e **Sem efeito**.
-- **Planejar aquisição.** No editor, selecione uma carta faltante e um booster. Alterar a quantidade recalcula a chance de encontrar pelo menos uma cópia e de completar o que falta. Confira disponibilidade, custo e saldo. A opção **Comparar boosters para o baralho inteiro** aceita um orçamento para estimar combinações de pacotes.
-- **Ordenação de cartas.** Use **Ordenar por** na montagem, na Coleção ou na lista de um booster. Estrelas incluem Nível e Classe Xyz. Os grupos de série e pacote usam a primeira origem compatível com a busca, mantendo uma ocorrência de cada carta.
-- **Campanha.** Abra cada série para acompanhar os duelos, os retratos dos oponentes, o progresso normal e reverso e os últimos DP registrados. Alterne o enquadramento de um quadro local em **Importar quadro** na página da série. Os nomes, sinopses e retratos de duelistas vêm da instalação do jogo. [Logotipos oficiais das séries](https://www.yugioh.com/shows)
-- **Tracker e galeria.** Na Central do PC, selecione **Acompanhar duelo → Acompanhar pelo jogo** para ler LP, turno e oponente durante campanhas e desafios solo da build Steam 4815132. O Companion abre apenas uma leitura da sessão. O endpoint `/api/duel-tracker/state` entrega o estado e as mudanças observadas, identificadas como `game_native`. A ficha aceita confirmação do resultado após o duelo. **Ler pela imagem da janela** mantém o recorte por OCR disponível. **Cancelar registro** fecha o rascunho manual. O diário pode alimentar a galeria e compartilhar a leitura atual com os aparelhos pareados, conforme as permissões daquele perfil.
-- **Campo do duelo.** Enquanto o tracker acompanha uma partida offline, abra a ficha e clique em **Ler campo pela janela**. Selecione o jogo em 16:9. A análise do recorte identifica as zonas de monstros, magias e armadilhas e as duas zonas extras. O estado `zones` e os eventos `zone_change` da API trazem a leitura das zonas. Recortes ambíguos ficam em branco e a captura é processada em memória. **Parar leitura do campo** encerra a captura da janela e os LP e o turno continuam vindo da sessão do jogo.
-- **Linha do tempo.** A ficha agrupa por turno as mudanças de LP e as observações do tabuleiro. Com a leitura da janela ativa, a posição de ataque ou defesa é registrada quando a frente e a orientação estão visíveis. No PC, o OCR registra nomes do painel quando encontra uma correspondência única no catálogo. A ficha também aceita jogadas anotadas com carta, alvo ou posição, conforme a ação. Ao confirmar o resultado, a linha do tempo vai para o diário do perfil.
-- **Paginação da Galeria.** Navegue por até 18 duelistas por página. Ao voltar de uma ficha, a Galeria conserva a página, a série e a busca.
-- **Baralhos dos personagens.** Na Galeria do PC, abra o baralho de um personagem liberado e escolha **Copiar para slot do jogo**. A gravação usa a composição original e exige as cópias da coleção. Se escolher um slot ocupado, confirme a substituição.
-- **Estatísticas.** Dano médio por partida calculado pelo dano acumulado dividido pelos duelos registrados. Gráficos de resultado, modos de duelo, invocações e dano, com valores consultáveis. A evolução de DP e de vitórias usa o histórico registrado pelo Companion. Os contadores do save somam derrotas, empates e abandonos na categoria de partidas sem vitória. Os gráficos usam Chart.js empacotado localmente.
-- **Estatísticas por baralho.** Use a aba **Baralhos** em **Estatísticas** ou abra **Estatísticas do baralho** na ficha de um deck. As estatísticas usam resultados confirmados no diário, com filtros por versão e modo. No tracker, **Acompanhar pelo jogo** identifica o baralho quando a leitura da sessão offline da build Steam 4815132 reconhece a seleção.
-- **Conquistas.** Progresso, último desbloqueio, filtros de status e categoria e um emblema para cada conquista. A leitura usa o cache oficial da Steam. Em português, o Companion completa os nomes e descrições ausentes no cache com traduções locais das 24 conquistas.
-- **Histórico.** Filtre por categoria e evidência. Duelos, cartas e mudanças de DP aparecem como movimentações observadas. Aberturas prováveis são inferidas a partir das alterações entre saves e mostram os dados que sustentam o indício.
-- **Partidas.** Em **Histórico → Partidas**, abra um duelo confirmado para consultar suas leituras do jogo, OCR, visão do campo e anotações registradas. Os registros técnicos explicitamente associados à sessão aparecem enquanto estiverem na retenção dos logs. Use **Definir baralho** para corrigir ou completar a identificação e incluir a partida nas estatísticas daquele deck.
-- **Logs do programa.** Em **Histórico → Logs** acompanhe o diagnóstico do Companion com filtros por nível, categoria, texto e período. Expanda uma entrada para ver estado, duração ou código da operação. Use **Pausar** para revisar as entradas enquanto o programa continua registrando novos eventos. Os logs ficam no PC em um banco próprio, limitado aos últimos 14 dias e 20 mil registros. Leituras repetidas da API aparecem por amostragem para facilitar a análise.
-- **Dispositivos.** Abra **Dispositivos** no computador e ative a rede local. Com o celular no mesmo Wi-Fi, escaneie o QR Code ou abra o link copiável. Se o Windows perguntar, permita acesso à rede privada para o aplicativo. Desativar a opção encerra as conexões e revoga o convite.
+## Telas do Companion
 
-## Dados locais
+As capturas foram feitas na interface em execução com um perfil de demonstração e progresso fictício.
 
-O aplicativo instalado usa `%LOCALAPPDATA%\MillenniumCompanion\history.sqlite3`. Pelo código, `Iniciar.cmd` usa `data\history.sqlite3` da pasta do projeto e reaproveita o histórico do protótipo. A opção `--db` seleciona outro banco. O aplicativo separa snapshots e registros por save. Os pacotes de distribuição incluem somente o software e o material gráfico do Companion.
+![Coleção filtrada por Exodia com opções de busca e as cartas completas exibidas na grade](docs/imagens/colecao.webp)
 
-## Pesos dos boosters da loja
+![Campanhas das seis séries com barras distintas para história e duelo reverso](docs/imagens/campanha.webp)
 
-A build Steam 4815132 (`YuGiOh.exe`, SHA-256 `66111c28a79a557f9bf0ac4cda78bb37f8bedcc44596cc6dca68c432bf6b21a1`) usa a tabela `[10, 10, 10, 1]` para 0, 1, 2 e 3 cópias no contador do save. Na rotina de loja (RVA `0x85BFC0`), o peso repete cada entrada na ordem do arquivo e os sorteios usam `rand() % N`, com sete comuns e uma rara. A tabela fica no RVA `0xA776D0` (offset físico `0xA76AD0`). Os dois pools partem da coleção que existia antes do booster. [Comunicado do desenvolvedor](https://steamcommunity.com/app/1150640/discussions/0/1871749460500586614/) · [Faixa de rand() no Microsoft CRT](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/rand?view=msvc-170)
+## Ajuda
 
-O planejamento usa o tamanho e a ordem dos pools da instalação, o contador do save que a loja consulta e as cópias que faltam na coleção do editor. As chances assumem chamadas independentes ao gerador. Para vários boosters, o valor conservador congela os pesos atuais. A faixa exibida nos detalhes também considera que as cartas concorrentes podem atingir três cópias entre aberturas. O Companion usa seu próprio gerador aleatório nas aberturas feitas pelo aplicativo.
-
-## Desenvolvimento
-
-Instale `requirements.txt` e `httpx` no ambiente de teste. Execute `python -m unittest -v`. Para reconstruir o MSI em Windows x64, instale PyInstaller, WiX 6, .NET SDK 8 e as ferramentas C++ do Visual Studio com o Windows SDK. No Developer PowerShell para x64, na pasta do projeto, execute `wix extension add WixToolset.UI.wixext/6.0.2` e `wix extension add WixToolset.Util.wixext/6.0.2`, depois execute `.\Build.ps1`. A compilação da janela restaura o SDK do WebView2 pelo NuGet.
-
-As referências de formato incluem [Lotd](https://github.com/pixeltris/Lotd), a [documentação do save](https://github.com/yamyi/Yu-Gi-Oh-LOTD-LE-Save-Editor/blob/master/Documentation/SaveFormat.md) e o [leitor de KeyValues do SteamKit](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Types/KeyValue.cs).
+[Instalação e atualizações](docs/GUIA.md#instalação-e-atualizações) · [Pareamento pelo celular](docs/GUIA.md#celular-e-rede-local) · [Solução de problemas](docs/GUIA.md#solução-de-problemas)
