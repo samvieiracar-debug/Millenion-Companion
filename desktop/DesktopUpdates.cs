@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
@@ -229,6 +230,7 @@ internal sealed class CompanionRelease
 
 internal sealed class GitHubUpdates
 {
+    private const string ManifestName = "millennium-update.json";
     private const long MaximumInstallerSize = 256 * 1024 * 1024;
     private static readonly Regex RepositoryPattern = new Regex(
         @"\A(?:https://github\.com/)?([a-z0-9][a-z0-9-]{0,38})/([a-z0-9_.-]{1,104})/?\z",
@@ -266,21 +268,63 @@ internal sealed class GitHubUpdates
         string repository, Version installed, CancellationToken cancellation)
     {
         var slug = new Uri(repository).AbsolutePath;
+        if (string.Equals(repository, DesktopUpdates.DefaultRepository, StringComparison.OrdinalIgnoreCase))
+        {
+            var published = await OfficialManifestAsync(repository, slug, installed, cancellation).ConfigureAwait(false);
+            if (published.HasValue) return published.Value;
+        }
+
         var api = "https://api.github.com/repos" + slug;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         using var request = Request(new Uri(api + "/releases/latest"), true);
         using var reply = await client.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        if (IsRateLimited(reply)) return ("rate_limited", null);
         if (reply.StatusCode == HttpStatusCode.NotFound)
         {
             using var probe = Request(new Uri(api), true);
             using var exists = await client.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
+            if (IsRateLimited(exists)) return ("rate_limited", null);
             return (exists.IsSuccessStatusCode ? "no_release" : "repository_unavailable", null);
         }
         reply.EnsureSuccessStatusCode();
         var body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
         return SelectRelease(body, slug, installed);
+    }
+
+    private async Task<(string Status, CompanionRelease Release)?> OfficialManifestAsync(
+        string repository, string slug, Version installed, CancellationToken cancellation)
+    {
+        var address = new Uri(repository + "/releases/latest/download/" + ManifestName);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            using var reply = await OpenReleaseAssetAsync(address, HttpCompletionOption.ResponseContentRead, timeout.Token)
+                .ConfigureAwait(false);
+            if (!reply.IsSuccessStatusCode) return null;
+            var body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var result = SelectRelease(body, slug, installed);
+            if (result.Status == "available" || result.Status == "current") return result;
+        }
+        catch (HttpRequestException) { }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { }
+        catch (InvalidDataException) { }
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
+
+        // Older releases don't contain the manifest. The API can still describe their MSI.
+        return null;
+    }
+
+    private static bool IsRateLimited(HttpResponseMessage reply)
+    {
+        if ((int)reply.StatusCode == 429) return true;
+        return reply.StatusCode == HttpStatusCode.Forbidden
+            && (reply.Headers.RetryAfter != null
+                || reply.Headers.TryGetValues("X-RateLimit-Remaining", out var values)
+                && values.Contains("0"));
     }
 
     internal static (string Status, CompanionRelease Release) SelectRelease(string body, string slug, Version installed)
@@ -330,7 +374,8 @@ internal sealed class GitHubUpdates
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var token = timeout.Token;
-        using var reply = await OpenDownloadAsync(release.Download, token).ConfigureAwait(false);
+        using var reply = await OpenReleaseAssetAsync(release.Download, HttpCompletionOption.ResponseHeadersRead, token)
+            .ConfigureAwait(false);
         reply.EnsureSuccessStatusCode();
         var declared = reply.Content.Headers.ContentLength;
         if (declared.HasValue && declared.Value != release.Size)
@@ -362,12 +407,13 @@ internal sealed class GitHubUpdates
             throw new InvalidDataException("Hash SHA-256 do MSI divergente.");
     }
 
-    private async Task<HttpResponseMessage> OpenDownloadAsync(Uri address, CancellationToken token)
+    private async Task<HttpResponseMessage> OpenReleaseAssetAsync(
+        Uri address, HttpCompletionOption completion, CancellationToken token)
     {
         for (var hops = 0; hops < 5 && TrustedDownload(address); hops++)
         {
             using var request = Request(address, false);
-            var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            var reply = await client.SendAsync(request, completion, token).ConfigureAwait(false);
             var code = (int)reply.StatusCode;
             if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308)
                 return reply;
@@ -376,7 +422,7 @@ internal sealed class GitHubUpdates
             if (redirect == null) break;
             address = redirect.IsAbsoluteUri ? redirect : new Uri(address, redirect);
         }
-        throw new InvalidDataException("Redirecionamento do MSI não autorizado.");
+        throw new InvalidDataException("Redirecionamento do arquivo da release não autorizado.");
     }
 
     private static bool TrustedDownload(Uri url) =>

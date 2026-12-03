@@ -45,9 +45,11 @@ wix extension add WixToolset.Util.wixext/6.0.2
 .\Build.ps1
 ```
 
-[Build.ps1](../Build.ps1) gera o arquivo em `dist\MillenniumCompanion-<versão do pacote>-x64.msi`. A opção `-Destination` define outro destino.
+[Build.ps1](../Build.ps1) gera o MSI x64 e o arquivo `millennium-update.json` na pasta `dist`. A opção `-Destination` define outro destino. O arquivo JSON registra a tag, o tamanho e o SHA-256 do MSI gerado.
 
-Para o atualizador detectar a entrega, publique uma release estável no GitHub e anexe o MSI com esse padrão de nome. Antes da publicação, compare o SHA-256 local com o digest do arquivo enviado. Depois confira a resposta pública de `/releases/latest`. O atualizador usa a versão numérica do pacote para decidir se há atualização e a tag da release para apresentar a versão pública. Por exemplo, `v9.11.0` é a versão pública e `0.7.33` é a versão do MSI correspondente.
+Anexe os dois arquivos à mesma release estável no GitHub. Use como tag o valor `InformationalVersion` do projeto desktop e confira o SHA-256 do MSI enviado antes de publicar. O canal oficial consulta `/releases/latest/download/millennium-update.json` e recorre à API do GitHub se o arquivo estiver indisponível. Repositórios personalizados usam a API. Confira o download público do JSON e do MSI após publicar.
+
+O atualizador usa a versão numérica do MSI para decidir se há atualização e a tag para apresentar a versão pública. Por exemplo, `v9.11.5` é a versão pública do pacote `0.7.38`.
 
 A versão pública da janela vem de `InformationalVersion` em [MillenniumCompanion.csproj](../desktop/MillenniumCompanion.csproj). O número do pacote é usado na compilação, no MSI e no controle de cache do servidor. A distribuição inclui o software e o material gráfico do Companion. Os dados de catálogo são lidos da instalação local do jogo.
 

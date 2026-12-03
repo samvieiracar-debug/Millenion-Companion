@@ -82,7 +82,7 @@ class CardImageCache:
     def _download(code, size):
         folder = IMAGE_FOLDERS[size]
         request = Request(f"{IMAGE_ROOT}/{folder}/{code}.jpg", headers={
-            "User-Agent": "MillenniumCompanion/0.7.37",
+            "User-Agent": "MillenniumCompanion/0.7.38",
             "Accept": "image/jpeg",
         })
         with urlopen(request, timeout=5) as response:

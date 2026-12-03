@@ -22,8 +22,11 @@ window.DesktopUpdate = (() => {
       "Check that the repository address is correct and that it is public."],
     no_installer: ["A release não inclui um MSI x64 do Millennium Companion.", "The release does not include a Millennium Companion x64 MSI."],
     unverified: ["O instalador da release está sem dados de verificação válidos.", "The release installer has no valid verification data."],
-    check_failed: ["A verificação falhou. Tente novamente quando a conexão estiver disponível.",
-      "The check failed. Try again when the connection is available."],
+    rate_limited: ["O GitHub atingiu o limite de consultas. Tente mais tarde ou abra a página de versões.",
+      "GitHub's request limit was reached. Try again later or open the releases page."],
+    check_failed: ["A verificação falhou. Tente novamente ou abra a página de versões.",
+      "The check failed. Try again or open the releases page."],
+    releasesPage: ["Abrir página de versões", "Open releases page"],
     unavailable: ["Não foi possível verificar atualizações.", "Could not check for updates."],
     invalid_repository: ["Use um endereço https://github.com/dono/repositorio ou digite dono/repositorio.",
       "Use an https://github.com/owner/repository URL or enter owner/repository."],
@@ -78,7 +81,13 @@ window.DesktopUpdate = (() => {
       ? label("installed") + " · " + current.installed : "";
     document.getElementById("desktop-update-state").textContent = message();
     const target = document.getElementById("desktop-update-settings-action");
-    const markup = current?.status === "available" ? action("install", "install", "primary") : "";
+    let markup = "";
+    if (current?.status === "available") {
+      markup = action("install", "install", "primary");
+    } else if (["rate_limited", "unavailable"].includes(current?.status)) {
+      markup = '<a class="button" href="' + esc(current.repository + '/releases/latest')
+        + '">' + esc(label("releasesPage")) + '</a>';
+    }
     if (target.innerHTML !== markup) target.innerHTML = markup;
   }
 

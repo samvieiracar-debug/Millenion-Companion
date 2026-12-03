@@ -43,7 +43,7 @@ try {
 
     $desktopPath = Join-Path $temporaryPath 'desktop'
     $desktopIntermediate = (Join-Path $temporaryPath 'desktop-obj') + '/'
-    & $Dotnet build desktop/MillenniumCompanion.csproj --nologo -c Release -o $desktopPath "-p:BaseIntermediateOutputPath=$desktopIntermediate" -p:Version=0.7.37
+    & $Dotnet build desktop/MillenniumCompanion.csproj --nologo -c Release -o $desktopPath "-p:BaseIntermediateOutputPath=$desktopIntermediate" -p:Version=0.7.38
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar a janela do Millennium Companion.' }
 
     $server = Join-Path $temporaryPath 'MillenniumServer.exe'
@@ -51,9 +51,26 @@ try {
     if (-not (Test-Path -LiteralPath $loader -PathType Leaf)) {
         $loader = Join-Path $desktopPath 'runtimes/win-x64/native/WebView2Loader.dll'
     }
-    $installer = Join-Path $outputPath 'MillenniumCompanion-0.7.37-x64.msi'
+    $installer = Join-Path $outputPath 'MillenniumCompanion-0.7.38-x64.msi'
     & $Wix build Millennium.wxs -arch x64 -culture pt-BR -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d "DesktopPath=$desktopPath" -d "WebViewLoader=$loader" -d "ServerExe=$server" -d "UpdateActionsDll=$updateActions" -pdbtype none -out $installer
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar o instalador MSI.' }
+
+    $desktopProject = [xml](Get-Content -LiteralPath 'desktop/MillenniumCompanion.csproj' -Raw)
+    $tag = $desktopProject.Project.PropertyGroup.InformationalVersion
+    $msiFile = Get-Item -LiteralPath $installer
+    $msiHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    $repository = 'https://github.com/samvieiracar-debug/Millenion-Companion'
+    @{
+        draft = $false
+        prerelease = $false
+        tag_name = $tag
+        assets = @(@{
+            name = $msiFile.Name
+            size = $msiFile.Length
+            digest = "sha256:$msiHash"
+            browser_download_url = "$repository/releases/download/$tag/$($msiFile.Name)"
+        })
+    } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $outputPath 'millennium-update.json') -Encoding UTF8
 }
 finally {
     Pop-Location
