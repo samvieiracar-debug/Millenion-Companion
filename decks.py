@@ -12,6 +12,7 @@ from uuid import uuid4
 from fastapi import HTTPException, Path as RoutePath, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from deck_ai_threads import archive_game_thread
 from duelist_gallery import gallery_detail, gallery_for_profile
 from inventory import project_inventory
 from program_logs import log_event
@@ -163,10 +164,13 @@ class Records:
             }
         return [{**deck, **identities.get(deck["slot"], {})} for deck in decks]
 
-    def set_game_identity(self, store, slot, identity):
+    def set_game_identity(self, store, slot, identity, *, replaced=False):
         owner = identity.get("owner_name")
         avatar_id = identity.get("avatar_id")
         with store.connect() as db:
+            if replaced:
+                db.execute("BEGIN IMMEDIATE")
+                archive_game_thread(db, store.profile, slot)
             row = db.execute(
                 "SELECT owner_name, avatar_id FROM game_deck_identity WHERE profile=? AND slot=?",
                 (store.profile, slot),
@@ -738,7 +742,8 @@ def register_deck_routes(app, monitor, catalog):
 
         if actual == confirmation["after"] and identity in (confirmation["prior_identity"],
                                                               identity_values(confirmation["identity"])):
-            records.set_game_identity(store, slot, confirmation["identity"])
+            records.set_game_identity(store, slot, confirmation["identity"],
+                                      replaced=confirmation.get("replaced", False))
             summary = identified_slot(original, slot, store) | confirmation["feedback"]
             outcome = "confirmed"
         elif actual != confirmation["before"] or identity != confirmation["prior_identity"]:
@@ -769,6 +774,7 @@ def register_deck_routes(app, monitor, catalog):
     def write_slot(store, save_path, original, updated, version, slot, deck, avatar, source):
         feedback = deck_sync_details(deck, avatar, updated, slot) | {"backup": None}
         identity = {key: deck[key] for key in IDENTITY_FIELDS if key in deck}
+        replaced = source != "game" and slot_revision(updated, slot) != slot_revision(original, slot)
         transport = "metadata"
         if updated != original:
             with save_session(save_path, getattr(catalog, "game_dir", None), writable=True,
@@ -795,11 +801,12 @@ def register_deck_routes(app, monitor, catalog):
                         "prior_identity": identity_values(identified_slot(original, slot, store)["deck"]),
                         "identity": identity,
                         "feedback": feedback,
+                        "replaced": replaced,
                     }
                     records.put_slot_confirmation(store, slot, confirmation)
                     raise deck_save_error("save_uncertain", "Conferindo a gravação do baralho.",
                                           confirmation=confirmation["token"], profile=store.profile, slot=slot) from error
-        records.set_game_identity(store, slot, identity)
+        records.set_game_identity(store, slot, identity, replaced=replaced)
         log_event("info", "decks", "slot_saved", "Baralho salvo no slot do jogo.",
                   source=source, slot=slot, transport=transport, backup_created=bool(feedback["backup"]),
                   card_count=sum(len(deck[key]) for key in SECTIONS))

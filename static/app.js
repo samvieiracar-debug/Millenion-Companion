@@ -594,18 +594,16 @@ function deckAvatarArt(avatar) {
   return '<img src="' + companionAssetRoot + 'icon.png" alt="" loading="lazy" decoding="async">';
 }
 
-function deckFan(deck) {
-  const ids = featuredCardIds(deck);
-  return '<div class="shelf-fan" aria-hidden="true">' + [0, 1, 2].map(i =>
-    '<span class="shelf-card">' + cardFace(state.cards.get(ids[i]), "small") + '</span>').join("") + '</div>';
-}
+const deckCaseCard = deck => deck.main?.[0] ?? deck.extra?.[0] ?? deck.side?.[0];
 
 function deckCover(deck) {
   const avatar = selectedDeckAvatar(deck.avatar_id);
   const avatarName = avatar?.name || t("neutralDeckAvatar");
-  return '<div class="shelf-cover">' + deckFan(deck)
-    + '<span class="deck-cover-avatar deck-portrait" role="img" aria-label="' + esc(avatarName)
-    + '" data-avatar-id="' + esc(avatar?.id ?? "") + '">' + deckAvatarArt(avatar) + '</span></div>';
+  const card = cardFace(state.cards.get(deckCaseCard(deck)), "small");
+  return '<div class="shelf-cover"><div class="deck-case"><div class="deck-case-insert"' + (card ? ' data-card="true"' : '') + '>'
+    + (card ? '<span class="deck-case-card" aria-hidden="true">' + card + '</span>' : '')
+    + '<span class="deck-case-avatar deck-portrait" role="img" aria-label="' + esc(avatarName)
+    + '" data-avatar-id="' + esc(avatar?.id ?? "") + '">' + deckAvatarArt(avatar) + '</span></div></div></div>';
 }
 
 function deckOwner(deck) {
@@ -626,11 +624,12 @@ function featureSettings() {
 
 function deckShelf(label, entries, className, emptyCopy) {
   return '<section class="deck-shelf ' + className + '"><div class="shelf-title"><h2>' + esc(t(label)) + '</h2><span>'
-    + n(entries.length) + '</span></div>' + (entries.length ? '<div class="shelf-grid">' + entries.map(([id, deck]) =>
-      '<a class="shelf-item" href="' + deckHref(id) + '">' + deckCover(deck) + '<div class="shelf-plaque"><strong>'
-      + esc(deck.name || t("unnamed")) + '</strong>' + deckOwner(deck) + '<small>' + (deck.slot ? esc(t("slot")) + ' ' + deck.slot + ' · ' : "")
-      + deckSize(deck) + '</small><div class="tags">' + (featuredKey() === id ? tag(t("featured"), "cyan") : "")
-      + (prefs.lastDeck === id ? tag(t("lastUsed")) : "") + '</div></div></a>').join("") + '</div>' : empty(emptyCopy)) + '</section>';
+    + n(entries.length) + '</span></div><div class="shelf-scene">' + (entries.length ? '<div class="shelf-grid">' + entries.map(([id, deck]) => {
+      const tags = (featuredKey() === id ? tag(t("featured"), "cyan") : "") + (prefs.lastDeck === id ? tag(t("lastUsed")) : "");
+      return '<a class="shelf-item" href="' + deckHref(id) + '">' + deckCover(deck) + '<div class="shelf-plaque"><strong>'
+        + esc(deck.name || t("unnamed")) + '</strong>' + deckOwner(deck) + '<small>' + (deck.slot ? esc(t("slot")) + ' ' + n(deck.slot) + ' · ' : "")
+        + deckSize(deck) + '</small>' + (tags ? '<div class="tags">' + tags + '</div>' : '') + '</div></a>';
+    }).join("") + '</div>' : '<div class="shelf-empty">' + empty(emptyCopy) + '</div>') + '</div></section>';
 }
 
 function deckDetail(id, deck) {
@@ -1226,7 +1225,7 @@ function cardViewerPresentation(card, entry) {
       const present = specialList(key)?.cards.includes(card.id);
       return button(key, "favorite",
         idAttr(card.id) + ' data-value="' + key + '" aria-pressed="' + Boolean(present) + '"', "small");
-    }).join("") + button("deckAiCard", "deck-ai-card", idAttr(card.id), "small deck-ai-entry", "chat")
+    }).join("") + button(state.draft?.type === "decks" ? "deckAiCard" : "deckAiAskCard", "deck-ai-card", idAttr(card.id), "small deck-ai-entry", "chat")
     + '</div><div data-viewer-part="feedback" class="card-viewer-feedback" role="status" hidden></div>';
   const reading = cardViewerFacts(card, entry.rarity ?? card.rarity)
     + '<section class="card-viewer-effect"><h3>' + esc(t("cardEffect")) + '</h3><p>'
@@ -1469,7 +1468,6 @@ function switchPage(route, focus = false, previousHash = "#home") {
     state.activity.loading = false;
   }
   CardViewer.close();
-  const previousRoute = state.route;
   state.route = routes.includes(section) ? section : "home";
   state.historyTab = section === "history" && (item === "logs" || item === "matches") ? item : "game";
   state.statsTab = section === "stats" && item === "decks" ? "decks" : "general";
@@ -1484,8 +1482,9 @@ function switchPage(route, focus = false, previousHash = "#home") {
   state.deckFocus = section === "decks" && isDeckKey(item) ? item : "";
   if (state.route !== "toth") {
     const draftGameKey = state.draft?.game ? "game-" + state.draft.game.slot : "";
+    const draftKey = draftGameKey || String(state.draft?.type === "decks" ? state.draft.record.id ?? "" : "");
     if (draftGameKey && state.deckFocus !== draftGameKey) state.draft = null;
-    if (state.deckFocus && previousDeck !== state.deckFocus && !(previousRoute === "toth" && state.deckFocus === draftGameKey)) state.draft = null;
+    if (state.deckFocus && previousDeck !== state.deckFocus && state.deckFocus !== draftKey) state.draft = null;
   }
   if (section === "decks" && focus) state.deckTab = "plans";
   state.campaignFocus = section === "campaign" && /^[0-5]$/.test(item || "") ? Number(item) : null;
@@ -1524,6 +1523,19 @@ function switchPage(route, focus = false, previousHash = "#home") {
   void hydrate();
   reloadDiscoveredCatalog();
 }
+
+function navigateDeckArchive() {
+  if (state.draft) persistDraft();
+  state.draft = null;
+  state.deckTab = "plans";
+  if (location.hash !== "#decks") { location.hash = "decks"; return; }
+  DeckAI.close(false);
+  state.deckFocus = "";
+  render({ preserve: false });
+  $("view").focus({ preventScroll: true });
+  void hydrate();
+}
+
 let historyController;
 async function loadActivity({ more = false, quiet = false } = {}) {
   if (state.route !== "history" || state.historyTab !== "game") return;
@@ -1687,7 +1699,7 @@ async function hydrate() {
     if (route === "decks" && !state.draft) {
       const selected = findDeck(state.deckFocus);
       const ids = selected ? sections.flatMap(part => selected[part] || [])
-        : deckOptions().flatMap(([, deck]) => featuredCardIds(deck));
+        : deckOptions().map(([, deck]) => deckCaseCard(deck)).filter(Number.isInteger);
       await fetchCards(ids);
     }
     if (route === "campaign") {
@@ -2179,6 +2191,7 @@ function setDraftSaving(draft, saving) {
     $("draft-binder").inert = saving;
     CardViewer.refreshCard();
   }
+  DeckAI.draftChanged();
 }
 
 function gameConfirmationToken(error) {
@@ -2355,6 +2368,7 @@ async function saveDraft(writeToGame = false) {
   setDraftSaving(draft, true);
   try {
     const saved = await api(url, { method: value.id ? "PUT" : "POST", body });
+    if (type === "decks" && !value.id) await DeckAI.promoteDraft(draft, saved, profile);
     value.id = saved.id;
     const dirty = JSON.stringify(draftBody(draft)) !== JSON.stringify(body);
     const current = state.draft === draft;
@@ -2620,7 +2634,10 @@ const actions = {
   "deck-ai-card": ({ id }) => {
     const viewer = $("card-viewer");
     if (!viewer.open) return;
-    viewer.addEventListener("close", () => DeckAI.open(document.activeElement, Number(id)), { once: true });
+    const route = location.hash;
+    viewer.addEventListener("close", () => {
+      if (location.hash === route) DeckAI.open(document.activeElement, Number(id));
+    }, { once: true });
     CardViewer.close();
   },
   "close-dialog": closeDialog,
@@ -2984,7 +3001,6 @@ document.addEventListener("toggle", event => {
 window.addEventListener("hashchange", event => {
   const previousHash = new URL(event.oldURL).hash;
   switchPage(location.hash.slice(1), true, previousHash === "#toth" ? "#home" : previousHash || "#home");
-  DeckAI.enterEditor();
   if (state.route !== "decks" || !state.pendingSeed) return;
   const seed = state.pendingSeed;
   state.pendingSeed = null;
@@ -3050,7 +3066,6 @@ function acceptState(payload) {
   }
   reloadDiscoveredCatalog();
   state.connection = payload.status;
-  if (!hadProfile && state.profile) DeckAI.persistScratch();
   if (profileChanged) DeckAI.enterPage();
   state.newCards = payload.new_cards
     ? new Map(Object.entries(payload.new_cards).map(([id, until]) => [Number(id), until])) : null;

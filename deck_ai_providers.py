@@ -55,6 +55,27 @@ CHAT_COMPLETIONS_URLS = {
     "nvidia": "https://integrate.api.nvidia.com/v1/chat/completions",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
 }
+BILLING_URLS = {
+    "nvidia": "https://docs.api.nvidia.com/nim/docs/product",
+    "openai": "https://developers.openai.com/api/docs/pricing",
+    "chatgpt": "https://developers.openai.com/siwc/token-sharing-open-source",
+    "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing",
+}
+# The Gemini model endpoint does not report free-tier eligibility.
+# These exact IDs are identified in Google's public pricing catalog.
+GEMINI_BILLING = {
+    "gemini-4-argon": "paid",
+    "gemini-4-carbon": "paid",
+    "gemini-4-neon": "paid",
+    "gemini-4-hydrogen": "tiered",
+    "gemini-3.5-flash-lite": "tiered",
+}
+NON_CHAT_MODEL = re.compile(
+    r"(?:^|[-_/])(?:embed(?:qa|dings?)?|rerank(?:er)?|moderation|asr|tts|transcribe|realtime|"
+    r"diffusion|whisper|image|guard(?:rails)?|nemoguard|safety|instruct-legacy|"
+    r"pii|detector|calibration|nvclip|riva-translate)(?:[-_/]|$)"
+)
 PLAN_ERRORS = {
     "subscription_sharing_usage_limit_exceeded": "O limite de uso do plano ChatGPT foi atingido.",
     "subscription_sharing_usage_unavailable": "O uso pelo plano ChatGPT está indisponível para esta conta.",
@@ -124,6 +145,12 @@ def _error_fields(payload: dict) -> tuple[str | None, str | None]:
         return error, None
     fields = error if isinstance(error, dict) else payload
     code, parameter = fields.get("code"), fields.get("param")
+    details = payload.get("detail")
+    if not parameter and isinstance(details, list):
+        for item in details:
+            location = item.get("loc") if isinstance(item, dict) else None
+            if isinstance(location, list) and "response_format" in location:
+                return "unsupported_parameter", "response_format"
     return code if isinstance(code, str) else None, parameter if isinstance(parameter, str) else None
 
 
@@ -488,13 +515,23 @@ def _complete_other(provider, token, model, messages, schema):
             "type": "json_schema", "json_schema": {"name": "deck_studio", "strict": True, "schema": schema},
         }
     else:
-        # Some hosted NVIDIA models accept one system message and have no schema parameter.
         instructions, history = _instructions(messages)
         payload["messages"] = [{"role": "system", "content": _json_instructions(instructions, schema)}, *history]
+        payload["response_format"] = {"type": "json_object"}
         payload["max_tokens"] = 8192
         if model == PROVIDERS["nvidia"][1]:
+            payload["temperature"] = 0
             payload["chat_template_kwargs"] = {"enable_thinking": False}
-    result = _request(CHAT_COMPLETIONS_URLS[provider], body=payload, headers=_bearer(token), timeout=90)
+    url, headers = CHAT_COMPLETIONS_URLS[provider], _bearer(token)
+    try:
+        result = _request(url, body=payload, headers=headers, timeout=90)
+    except _HTTPFailure as error:
+        if provider != "nvidia" or not error.format_rejected:
+            raise
+        log_event("info", "deck_ai", "provider_format_fallback", "O Toth usou as instruções JSON do modelo.",
+                  source="nvidia", code=error.code, status=error.status)
+        payload = {name: value for name, value in payload.items() if name != "response_format"}
+        result = _request(url, body=payload, headers=headers, timeout=90)
     choice = result["choices"][0]
     if choice.get("finish_reason") != "stop":
         raise ProviderError("incomplete_response", "O modelo não concluiu a resposta.")
@@ -522,6 +559,84 @@ def _ollama(model, messages, schema):
     if result.get("done", True) is not True or result.get("done_reason", "stop") != "stop":
         raise ProviderError("incomplete_response", "O Ollama não concluiu a resposta.")
     return _text(result["message"]["content"])
+
+
+def _catalog_pages(url, headers, *, rows_key, page_size, cursor_key, next_cursor):
+    parameters = dict(page_size)
+    seen = set()
+    deadline = time.monotonic() + 30
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ProviderError("timeout", "O catálogo demorou para responder. Tente novamente.")
+        result = _request(f"{url}?{urlencode(parameters)}", headers=headers, timeout=min(12, remaining))
+        rows = result.get(rows_key)
+        if not isinstance(rows, list):
+            raise _bad_result()
+        yield from rows
+        cursor = next_cursor(result)
+        if cursor is None:
+            return
+        if not isinstance(cursor, str) or not cursor or cursor in seen or len(seen) >= 24:
+            raise _bad_result()
+        seen.add(cursor)
+        parameters[cursor_key] = cursor
+
+
+def _available_models(provider, key):
+    if provider == "gemini":
+        rows = _catalog_pages("https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": key},
+                              rows_key="models", page_size={"pageSize": 100}, cursor_key="pageToken",
+                              next_cursor=lambda page: page.get("nextPageToken") or None)
+        for item in rows:
+            methods = item.get("supportedGenerationMethods") if isinstance(item, dict) else None
+            if not isinstance(methods, list) or "generateContent" not in methods:
+                continue
+            name = item.get("name")
+            if isinstance(name, str) and name.startswith("models/"):
+                model = name.removeprefix("models/")
+                yield model, item.get("displayName"), GEMINI_BILLING.get(model, "unknown")
+    elif provider == "anthropic":
+        headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        rows = _catalog_pages("https://api.anthropic.com/v1/models", headers, rows_key="data",
+                              page_size={"limit": 100}, cursor_key="after_id",
+                              next_cursor=lambda page: (page.get("last_id") or "") if page.get("has_more") else None)
+        for item in rows:
+            if isinstance(item, dict):
+                yield item.get("id"), item.get("display_name"), "paid"
+    elif provider == "ollama":
+        result = _request("http://127.0.0.1:11434/api/tags", timeout=6)
+        rows = result.get("models")
+        if not isinstance(rows, list):
+            raise _bad_result()
+        for item in rows:
+            if isinstance(item, dict) and not item.get("remote_model") and not item.get("remote_host"):
+                model = item.get("model") or item.get("name")
+                if isinstance(model, str) and not model.lower().endswith((":cloud", "-cloud")):
+                    yield model, item.get("name"), "local"
+    else:
+        url = f"{OPENAI_API}/models" if provider == "openai" else "https://integrate.api.nvidia.com/v1/models"
+        rows = _request(url, headers=_bearer(key) if key else {}, timeout=12).get("data")
+        if not isinstance(rows, list):
+            raise _bad_result()
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            model = item.get("id")
+            if provider == "openai" and (not isinstance(model, str) or
+                    not re.match(r"^(?:gpt-|chatgpt-|o[1-9](?:-|$))", model)):
+                continue
+            yield model, item.get("display_name"), "paid" if provider == "openai" else "tiered"
+
+
+def _model_rows(entries):
+    models = {}
+    for model, label, billing in entries:
+        if not isinstance(model, str) or not MODEL_ID.fullmatch(model) or NON_CHAT_MODEL.search(model.casefold()):
+            continue
+        name = label.strip()[:140] if isinstance(label, str) else ""
+        models[model] = {"id": model, "label": name or model, "billing": billing}
+    return sorted(models.values(), key=lambda item: (item["label"].casefold(), item["id"]))
 
 
 @dataclass
@@ -668,6 +783,35 @@ class DeckAIProviders:
     def settings(self) -> dict:
         with self._lock:
             return self._settings(self._read())
+
+    def model_catalog(self, provider: str, api_key: str | None = None, account_id: str | None = None) -> dict:
+        patch = {"provider": provider}
+        if api_key is not None:
+            patch["api_key"] = api_key
+        if account_id is not None:
+            if provider != "chatgpt":
+                raise ProviderError("invalid_settings", "Escolha a conta ao consultar os modelos do ChatGPT.")
+            patch["account_id"] = account_id
+        with self._lock:
+            state = self._read()
+            self._apply(state, patch)
+            key = state["keys"].get(provider)
+            selected_account = state.get("active_account")
+        if provider == "none":
+            models = []
+        elif provider == "chatgpt":
+            _, options = self._chatgpt_token(selected_account)
+            models = _model_rows((option["id"], option.get("label"), "plan") for option in options)
+        else:
+            if provider in ("openai", "gemini", "anthropic") and not key:
+                raise ProviderError("provider_not_configured", "Informe a chave do provedor para listar os modelos.")
+            try:
+                models = _model_rows(_available_models(provider, key))
+            except ProviderError as error:
+                if provider == "ollama" and error.code in ("connection_failed", "timeout"):
+                    raise ProviderError(error.code, "Abra o Ollama no computador para listar os modelos locais.") from None
+                raise
+        return {"models": models, "source": provider, "billing_url": BILLING_URLS.get(provider)}
 
     def _apply(self, state: dict, patch: dict):
         invalid_settings = ProviderError("invalid_settings", "Confira o provedor, o modelo e a chave informados.")

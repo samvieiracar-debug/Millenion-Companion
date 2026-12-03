@@ -25,15 +25,17 @@ Um painel para **Yu-Gi-Oh! Legacy of the Duelist: Link Evolution** no Windows. E
 
 ## Toth, assistente de baralhos
 
-O Toth usa o baralho aberto, sua coleção e o catálogo do jogo para explicar sinergias, recomendar uma carta ou propor mudanças. Abra **Toth** no menu lateral, use o painel do montador ou escolha **Montar com Toth** na ficha de uma carta para usá-la como ponto de partida.
+Abra **Toth** no menu lateral para consultar o jogo, sua coleção e suas estatísticas. Para trabalhar em uma lista, escolha um baralho na estante e use o Toth do montador. Cada baralho tem uma conversa própria. Na ficha de uma carta, escolha **Montar com Toth** para usá-la como ponto de partida.
 
-![Toth aberto no menu lateral, com uma recomendação de carta baseada no deck de demonstração](docs/imagens/toth.webp)
+![Toth no menu lateral com consulta de Duel Points, resposta em tópicos e nota sobre o save de demonstração](docs/imagens/toth.webp)
 
-1. Em **Configurações → Toth**, escolha um provedor e configure sua conta, chave ou modelo local. O Companion oferece **Entrar com ChatGPT**, OpenAI Platform, NVIDIA Build, Gemini, Claude e Ollama.
+1. Em **Configurações → Toth**, escolha um provedor e configure sua conta, chave ou modelo local. O Companion oferece **Entrar com ChatGPT**, OpenAI Platform, NVIDIA Build, Gemini, Claude e Ollama. Use a lista de modelos para conferir as opções disponíveis e os indicadores de cobrança.
 2. Abra um baralho e mande um pedido como *“Sugira uma carta da minha coleção para proteger o Guarda Celta Retreinado.”* Para mudar a lista, peça uma proposta e selecione as trocas que quer levar ao editor.
 3. Confira o resultado no rascunho. O Companion verifica as cópias disponíveis e as restrições do jogo. Para guardar as mudanças, use **Salvar** no montador.
 
-A conversa fica no Companion e retoma as decisões registradas para o baralho ativo. Em um provedor de nuvem, o Companion envia o pedido e os recortes necessários da conversa, do baralho e das cartas consultadas. Para usar o Toth em tela cheia no celular, autorize os dispositivos pareados nas configurações do PC.
+O Toth começa pela conclusão, apresenta passos ou justificativas quando ajudam e indica as limitações dos dados. As fontes de fatos são o jogo oficial e os dados verificados pelo Companion.
+
+As conversas ficam no Companion. O consultor geral guarda seu próprio histórico e o montador retoma as decisões do deck aberto. Em um provedor de nuvem, o Companion envia o pedido e os recortes necessários da conversa, do baralho e das cartas consultadas. Para usar o Toth em tela cheia no celular, autorize os dispositivos pareados nas configurações do PC.
 
 [Configuração e uso do Toth](docs/GUIA.md#toth) · [Parear o celular](docs/GUIA.md#celular-e-rede-local)
 
@@ -53,6 +55,8 @@ flowchart LR
 ## Telas do Companion
 
 As capturas foram feitas na interface em execução com um perfil de demonstração e progresso fictício.
+
+![Estante egípcia com nove estojos de baralho distribuídos em duas prateleiras](docs/imagens/estantes.webp)
 
 ![Coleção filtrada por Exodia com opções de busca e as cartas completas exibidas na grade](docs/imagens/colecao.webp)
 

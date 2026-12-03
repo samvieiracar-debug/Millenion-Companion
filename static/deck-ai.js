@@ -3,10 +3,9 @@
 const DeckAI = (() => {
   const labels = {
     toth: "Toth|Toth", deckAiTitle: "Toth|Toth", deckAiCard: "Montar com Toth|Build with Toth",
-    deckAiReturn: "Voltar|Back", deckAiActive: "Baralho em uso|Active deck", deckAiUntitled: "Baralho sem nome|Untitled deck",
-    deckAiNone: "Nenhum baralho em uso|No active deck", deckAiNew: "Criar rascunho|Start a draft",
-    deckAiUse: "Usar rascunho atual|Use current draft", deckAiEdit: "Abrir no montador|Open deck builder",
-    deckAiReplace: "Abrir este baralho no montador? O rascunho atual será guardado para você retomar depois.|Open this deck in the builder? Your current draft will be kept so you can resume it later.",
+    deckAiAskCard: "Perguntar ao Toth|Ask Toth", deckAiGeneral: "Consultoria de Yu-Gi-Oh!|Yu-Gi-Oh! advice",
+    deckAiReturn: "Voltar|Back", deckAiActive: "Conversa do baralho|Deck chat", deckAiUntitled: "Baralho sem nome|Untitled deck",
+    deckAiUse: "Atualizar com o rascunho|Sync current draft", deckAiEdit: "Abrir no editor|Open deck builder",
     deckAiRestore: "Retomar rascunho anterior|Resume previous draft",
     deckAiLoading: "Abrindo Toth…|Opening Toth…", deckAiSending: "Toth está preparando a resposta…|Toth is preparing a reply…",
     deckAiCancel: "Cancelar pedido|Cancel request", deckAiCanceled: "Pedido cancelado. O provedor pode levar alguns instantes para encerrar a consulta.|Request canceled. The provider may take a moment to stop.",
@@ -17,12 +16,16 @@ const DeckAI = (() => {
     deckAiHostOnly: "Ative o acesso a Toth em dispositivos pareados nas configurações do computador.|Enable access to Toth for paired devices in the PC settings.",
     deckAiHostConfig: "Configure um provedor nas configurações do PC.|Set up a provider in the PC settings.",
     deckAiTalk: "Conversa|Chat", deckAiYou: "Você|You", deckAiAssistant: "Toth|Toth",
-    deckAiPreviousDeck: "Baralho anterior|Previous deck", deckAiPrompt: "Escreva para Toth…|Message Toth…",
+    deckAiPrompt: "Escreva para Toth…|Message Toth…",
     deckAiIntro: "O que vamos montar?|What shall we build?",
-    deckAiIntroDetail: "Explore sua coleção, encontre cartas que combinam e peça ajuda com seus baralhos.|Explore your collection, find cards that work together, and get help with your decks.",
+    deckAiIntroDetail: "Analise este baralho, compare opções e proponha mudanças usando sua coleção.|Analyze this deck, compare options, and propose changes using your collection.",
+    deckAiGeneralIntro: "O que você quer explorar?|What would you like to explore?",
+    deckAiGeneralDetail: "Converse sobre Yu-Gi-Oh!, explore sua coleção e tire dúvidas sobre estatísticas e estratégias.|Talk about Yu-Gi-Oh!, explore your collection, and ask about statistics and strategy.",
+    deckAiGeneralCard: "Como posso usar a carta {card}?|How can I use {card}?",
     deckAiExplore: "Que estratégias posso explorar com a minha coleção?|What strategies can I explore with my collection?",
     deckAiSeedIdeas: "Sugira uma carta em torno da qual eu possa montar um baralho.|Suggest a card I can build a deck around.",
     deckAiExploreChip: "Explorar coleção|Explore collection", deckAiSeedChip: "Escolher carta-base|Find a build-around card",
+    deckAiStats: "Como avaliar a consistência de uma estratégia?|How can I evaluate a strategy's consistency?", deckAiStatsChip: "Estatísticas e estratégia|Statistics and strategy",
     deckAiBuildChip: "Montar baralho|Build a deck", deckAiBuildSeedChip: "Montar com a carta-base|Build around this card",
     deckAiImproveChip: "Melhorar consistência|Improve consistency", deckAiExplainChip: "Analisar baralho|Analyze deck",
     deckAiSettingsLabel: "Opções de proposta|Proposal options", deckAiRetryTurn: "Tentar de novo|Try again",
@@ -45,9 +48,20 @@ const DeckAI = (() => {
     deckAiUseToApply: "Envie o rascunho aberto para Toth ou abra o baralho da conversa no montador.|Share the open draft with Toth or open the conversation’s deck in the builder.",
     deckAiMissingProposal: "Esta proposta inclui cartas que faltam na coleção. Você pode selecionar as alterações que cabem no rascunho.|This proposal includes cards missing from the collection. You can select the changes that fit the draft.",
     deckAiInventoryUnavailable: "Coleção indisponível. Você pode conversar e pedir análises. Reconecte o save para validar propostas e aplicar cartas.|The collection is unavailable. You can still chat and ask for analysis. Reconnect the save to validate proposals and apply card changes.",
+    deckAiGeneralInventoryUnavailable: "Coleção indisponível. Reconecte o save para incluir suas cartas na consulta.|Collection unavailable. Reconnect the save to include your cards in the conversation.",
     deckAiInventoryPartial: "A coleção foi lida parcialmente. As propostas usam as cópias confirmadas.|The collection was only partially read. Proposals use the copies that were confirmed.",
     deckAiCopyLimit: "Limite de 3 cópias|Limit of 3 copies", deckAiAvailable: "Na coleção|Owned",
     deckAiProvider: "Provedor|Provider", deckAiModel: "Modelo|Model", deckAiKey: "Chave de API|API key",
+    deckAiModelId: "Identificador do modelo|Model ID", deckAiListModels: "Listar modelos|List models",
+    deckAiModelsLoading: "Consultando modelos…|Loading models…", deckAiModelsEmpty: "O provedor não retornou modelos disponíveis.|The provider returned no available models.",
+    deckAiModelsNoMatch: "Nenhum modelo encontrado.|No matching models.", deckAiModelSearch: "Buscar modelos|Search models",
+    deckAiModelBilling: "Cobrança|Billing", deckAiAllBilling: "Todas as opções|All options", deckAiBillingDetails: "Preços do provedor|Provider pricing",
+    deckAiModelsKey: "Informe a chave de API para listar os modelos.|Enter your API key to list the models.",
+    deckAiModelsAccount: "Conecte uma conta para listar os modelos do plano.|Connect an account to list your plan’s models.",
+    deckAiModelsRemove: "Desmarque a remoção da chave para consultar os modelos.|Uncheck key removal to list the models.",
+    deckAiBillFree: "Gratuito|Free", deckAiBillPaid: "Pago|Paid", deckAiBillTiered: "Cota grátis e opção paga|Free quota and paid option",
+    deckAiBillPlan: "Conforme o plano|Depends on plan", deckAiBillLocal: "Execução local|Runs locally", deckAiBillUnknown: "Cobrança não informada|Billing unspecified",
+    deckAiPromotionPending: "Baralho salvo. A conversa será sincronizada ao reabrir Toth neste baralho.|Deck saved. Toth will sync the conversation when reopened for this deck.",
     deckAiKeySaved: "Chave cadastrada|Key on file", deckAiReplaceKey: "Nova chave de API|New API key", deckAiRemoveKey: "Remover chave cadastrada|Remove saved key",
     deckAiPaired: "Permitir acesso a Toth em dispositivos pareados|Allow paired devices to use Toth",
     deckAiTest: "Testar provedor|Test provider", deckAiTested: "Conexão com o provedor confirmada.|Provider connection confirmed.",
@@ -92,10 +106,15 @@ const DeckAI = (() => {
     </div>`;
   const settings = document.createElement("section");
   settings.className = "panel deck-ai-settings";
-  const ui = { open: false, value: null, inFlight: false, busy: "", error: "", notice: "", text: "",
+  const threadState = thread => ({ thread, open: false, value: null, inFlight: false, busy: "", error: "", notice: "", text: "",
     selected: new Set(), selectedProposal: null, lastSubmit: null, partial: false, missing: false, scroll: null,
-    panel: "chat", generation: 0 };
+    openHistory: new Set(), panel: "chat", generation: 0 });
+  const threads = new Map();
+  let ui = threadState("general");
+  let renderedThread;
   const config = { value: null, busy: false, working: {}, auth: null, error: "", notice: "", url: "", lang: "" };
+  const billingLabels = { free: "deckAiBillFree", paid: "deckAiBillPaid", tiered: "deckAiBillTiered",
+    plan: "deckAiBillPlan", local: "deckAiBillLocal", unknown: "deckAiBillUnknown" };
   const btn = (key, action, attrs = "", kind = "") => `<button type="button" class="button ${kind}" data-ai="${action}" ${attrs}>${esc(t(key))}</button>`;
   const part = selector => board.querySelector(selector);
   const art = (name, className, size) => `<img class="${className}" src="${companionAssetRoot}art/toth-${name}.webp" width="${size}" height="${size}" alt="">`;
@@ -105,26 +124,23 @@ const DeckAI = (() => {
     const body = ui.lastSubmit?.body;
     return body && body.text === ui.text.trim() && body.allow_partial === ui.partial && body.allow_missing === ui.missing ? body : null;
   };
+  const threadPath = (path, thread) => `${path}?thread=${encodeURIComponent(thread)}`;
   const write = (path, method, body, signal) => api(endpoint + path, { method, body, signal });
-  const read = path => api(endpoint + path, { cache: "no-store" });
+  const read = (path, signal) => api(endpoint + path, { cache: "no-store", signal });
+  const readThread = (thread = ui.thread, signal) => read(threadPath("state", thread), signal);
+  const writeThread = (path, method, body, signal, thread = ui.thread) => write(threadPath(path, thread), method, body, signal);
   const freshKey = () => [...crypto.getRandomValues(new Uint8Array(12))].map(value => value.toString(16).padStart(2, "0")).join("");
   const deckKey = draft => draft?.game ? `game-${draft.game.slot}` : draft?.record.id ? `local-${draft.record.id}` : draft?.key;
   const deckBody = draft => ({ key: deckKey(draft), name: draft.record.name.trim(), ...draftContents(draft) });
   const activeDraft = () => state.draft?.type === "decks" ? state.draft : null;
-  const localDraft = () => {
-    const draft = activeDraft() || savedDraft() || ui.scratch;
-    return draft?.type === "decks" ? draft : null;
-  };
+  const localDraft = () => deckKey(activeDraft()) === ui.thread ? activeDraft() : null;
+  const isGeneral = () => ui.thread === "general";
   const sameDeck = (left, right) => Boolean(left && right && left.key === right.key && left.name === right.name
     && sections.every(section => left[section].length === right[section].length
       && left[section].every((id, index) => id === right[section][index])));
   const stale = () => {
     const local = localDraft(), remote = ui.value?.deck;
     return Boolean(local && remote?.key === deckKey(local) && !sameDeck(deckBody(local), remote));
-  };
-  const activeMismatch = () => {
-    const local = localDraft();
-    return Boolean(local && ui.value?.deck && deckKey(local) !== ui.value.deck.key);
   };
   const inventoryStatus = () => ui.value?.inventory_status || state.save?.data?.collection?.inventory_status;
   const inventoryBlocked = () => ["unavailable", "stale"].includes(inventoryStatus())
@@ -133,6 +149,7 @@ const DeckAI = (() => {
   const hasBackup = () => Boolean(profileBackup() && stored(profileBackup(), null));
 
   function accept(value) {
+    if (value && value.thread !== ui.thread) return;
     ui.value = value;
     const proposal = value?.proposal;
     if (proposal?.id !== ui.selectedProposal) {
@@ -145,24 +162,22 @@ const DeckAI = (() => {
     });
   }
 
-  function compatibleLocalSeed() {
-    const local = localDraft();
-    return local && ui.value?.deck?.key === deckKey(local) ? ui.value.seed_id : local?.seed;
-  }
-
   async function sync(deck, seed, forceSeed = false) {
+    if (deck.key !== ui.thread) return;
     if (sameDeck(deck, ui.value?.deck) && (!forceSeed || Number(seed || 0) === Number(ui.value?.seed_id || 0))) return;
-    const generation = ui.generation;
+    const session = ui;
+    const generation = session.generation;
     const body = { revision: ui.value.revision, deck };
     if (forceSeed || seed != null) body.seed_id = seed ?? null;
-    const value = await write("context", "PUT", body);
-    if (generation === ui.generation) accept(value);
+    const value = await writeThread("context", "PUT", body);
+    if (session === ui && generation === ui.generation) accept(value);
   }
 
   async function perform(busy, fn, { refreshOnConflict = true } = {}) {
     if (ui.inFlight) return;
-    const generation = ui.generation;
-    const current = () => generation === ui.generation;
+    const session = ui;
+    const generation = session.generation;
+    const current = () => session === ui && generation === ui.generation;
     ui.inFlight = true;
     ui.busy = busy;
     ui.error = "";
@@ -178,7 +193,7 @@ const DeckAI = (() => {
         accept(null);
         ui.error = t("deckAiHostOnly");
       } else if (error.status === 409 && refreshOnConflict) {
-        const value = await read("state").catch(() => ui.value);
+        const value = await readThread(session.thread).catch(() => session.value);
         if (!current()) return;
         accept(value);
         if (busy === "deckAiSending" && ["revision_conflict", "stale_revision", "deck_ai_revision", "profile_changed", "request_id_conflict"].includes(error.code)) {
@@ -203,18 +218,17 @@ const DeckAI = (() => {
   }
 
   function contextMarkup() {
+    if (isGeneral()) return `<div class="deck-ai-context-name">${icon("chat")}
+      <strong>${esc(t("deckAiGeneral"))}</strong></div>
+      <a href="#decks" class="button small deck-ai-editor-link" data-ai="archive">${esc(t("deckAiEdit"))}</a>`;
     const { deck, seed_id: seed } = ui.value;
-    const local = localDraft();
-    const changed = stale();
-    const mismatch = activeMismatch();
+    const draft = localDraft();
     const disabled = ui.inFlight ? "disabled" : "";
     return `<div class="deck-ai-context-name">${icon("decks")}<div><span>${esc(t("deckAiActive"))}</span>
-      <strong>${esc(deck ? deck.name || t("deckAiUntitled") : t("deckAiNone"))}</strong>
+      <strong>${esc(draft?.record.name.trim() || deck?.name || t("deckAiUntitled"))}</strong>
       ${deck ? `<small>${sections.map(section => `${esc(t(section))} ${n(deck[section].length)}`).join(" · ")}</small>` : ""}
       ${seed ? `<small>${esc(t("recentSeed") + " · " + cardName(seed))}</small>` : ""}</div></div><div class="actions">
-      ${local && (!deck || changed || mismatch) ? btn("deckAiUse", "use", disabled, "small") : ""}
-      ${!deck && !local ? btn("deckAiNew", "new", disabled, "small") : ""}
-      ${deck && (!activeDraft() || state.route !== "decks" || mismatch) ? btn("deckAiEdit", "edit", disabled, "small") : ""}
+      ${draft && (!deck || stale()) ? btn("deckAiUse", "use", disabled, "small") : ""}
       </div>`;
   }
 
@@ -228,13 +242,13 @@ const DeckAI = (() => {
 
   function messageMarkup(entry, index) {
     const user = entry.role === "user";
-    const active = ui.value.deck?.key;
-    const previous = entry.deck_key && active && entry.deck_key !== active;
+    const bullets = !user && Array.isArray(entry.bullets) ? entry.bullets.filter(item => typeof item === "string" && item.trim()) : [];
+    const caveat = !user && typeof entry.caveat === "string" ? entry.caveat.trim() : "";
     return `<li class="deck-ai-message" data-role="${user ? "user" : "assistant"}">
       ${user ? "" : art("avatar", "deck-ai-message-avatar", 34)}
-      <div class="deck-ai-message-body"><span class="deck-ai-speaker">${esc(t(user ? "deckAiYou" : "deckAiAssistant"))}
-      ${previous ? `<small>${esc(t("deckAiPreviousDeck"))}</small>` : ""}</span>
-      <p>${esc(entry.text)}</p>${historyProposal(entry.proposal, index)}</div></li>`;
+      <div class="deck-ai-message-body"><span class="deck-ai-speaker">${esc(t(user ? "deckAiYou" : "deckAiAssistant"))}</span>
+      <p>${esc(entry.text)}</p>${bullets.length ? `<ul class="deck-ai-answer-points">${bullets.map(item => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
+      ${caveat ? `<p class="deck-ai-answer-caveat">${esc(caveat)}</p>` : ""}${historyProposal(entry.proposal, index)}</div></li>`;
   }
 
   function messagesMarkup() {
@@ -257,7 +271,7 @@ const DeckAI = (() => {
     const starters = ui.value.deck
       ? [[ui.value.seed_id ? "deckAiBuildSeedChip" : "deckAiBuildChip", ui.value.seed_id ? "deckAiBuildSeed" : "deckAiBuild"],
         ["deckAiImproveChip", "deckAiImprove"], ["deckAiExplainChip", "deckAiExplain"]]
-      : [["deckAiExploreChip", "deckAiExplore"], ["deckAiSeedChip", "deckAiSeedIdeas"]];
+      : [["deckAiExploreChip", "deckAiExplore"], ["deckAiSeedChip", "deckAiSeedIdeas"], ["deckAiStatsChip", "deckAiStats"]];
     const choices = options.length ? options.map(phrase => [phrase, phrase]) : (list.length ? [] : starters.map(pair => pair.map(t)));
     return choices.length ? `<div class="deck-ai-prompts" role="group" aria-label="${esc(t("deckAiSuggestions"))}">${choices.map(([label, phrase], index) =>
       `<button type="button" class="button deck-ai-pill" data-ai="prompt" data-focus="prompt-${index}" data-phrase="${esc(phrase)}"
@@ -267,9 +281,11 @@ const DeckAI = (() => {
   function emptyMarkup() {
     if (!ui.value && ui.busy === "deckAiLoading") return "";
     const unavailable = ui.value && !ui.value.configured;
+    const intro = isGeneral() ? "deckAiGeneralIntro" : "deckAiIntro";
+    const detail = isGeneral() ? "deckAiGeneralDetail" : "deckAiIntroDetail";
     return `${art("avatar", "deck-ai-empty-avatar", 112)}
-      <h3>${esc(t(unavailable || !ui.value ? "deckAiTitle" : "deckAiIntro"))}</h3>
-      ${ui.value ? `<p>${esc(t(unavailable ? host ? "deckAiUnconfigured" : "deckAiHostConfig" : "deckAiIntroDetail"))}</p>` : ""}
+      <h3>${esc(t(unavailable || !ui.value ? "deckAiTitle" : intro))}</h3>
+      ${ui.value ? `<p>${esc(t(unavailable ? host ? "deckAiUnconfigured" : "deckAiHostConfig" : detail))}</p>` : ""}
       ${host && unavailable ? settingsLink("deckAiConfigure", "button deck-ai-config-action") : ""}`;
   }
 
@@ -285,7 +301,8 @@ const DeckAI = (() => {
     cancel.hidden = ui.busy !== "deckAiSending";
     const sendButton = part("#deck-ai-send");
     sendButton.hidden = !cancel.hidden;
-    sendButton.disabled = !ui.value?.configured || !ui.text.trim() || ui.inFlight || stale();
+    sendButton.disabled = !ui.value?.configured || !ui.text.trim() || ui.inFlight || stale()
+      || (!isGeneral() && (!ui.value.deck || !localDraft() || localDraft().saving));
     const retry = part("#deck-ai-retry-turn");
     if (retry) retry.hidden = !retryBody() || sendButton.disabled;
   }
@@ -321,7 +338,7 @@ const DeckAI = (() => {
     const count = ui.selected.size;
     const draft = localDraft();
     const canUndo = draft && deckKey(draft) === ui.value.deck?.key && draft.undo && !draft.saving;
-    const warning = stale() ? "deckAiDraftChanged" : activeMismatch() ? "deckAiUseToApply" : "";
+    const warning = stale() ? "deckAiDraftChanged" : !draft ? "deckAiUseToApply" : "";
     const disabled = ui.inFlight ? "disabled" : "";
     return `<section class="deck-ai-proposal" aria-labelledby="deck-ai-changes"><h3 id="deck-ai-changes">${esc(t("deckAiChanges"))}</h3>
       ${proposal?.changes?.length && proposal.deck_key === ui.value.deck?.key ? `
@@ -337,8 +354,8 @@ const DeckAI = (() => {
   }
 
   function headerMarkup() {
-    const title = state.route === "toth" ? "h1" : "h2";
-    const back = state.route === "toth"
+    const title = ui.page ? "h1" : "h2";
+    const back = ui.page
       ? `<a href="${esc(ui.back || "#home")}" class="deck-ai-tool deck-ai-page-back" id="deck-ai-close" ${iconLabel("deckAiReturn")}>${icon("back")}</a>`
       : `<button type="button" class="deck-ai-tool" id="deck-ai-close" data-ai="close" ${iconLabel("deckAiReturn")}>${icon("close")}</button>`;
     return `<div class="deck-ai-identity">${art("avatar", "deck-ai-header-avatar", 48)}
@@ -348,7 +365,9 @@ const DeckAI = (() => {
 
   function statusMarkup() {
     const message = ui.error || ui.notice || (ui.busy ? t(ui.busy) : "");
-    const inventory = ui.value && (inventoryBlocked() ? "deckAiInventoryUnavailable" : inventoryStatus() === "partial" ? "deckAiInventoryPartial" : "");
+    const inventory = ui.value && (inventoryBlocked()
+      ? isGeneral() ? "deckAiGeneralInventoryUnavailable" : "deckAiInventoryUnavailable"
+      : inventoryStatus() === "partial" ? "deckAiInventoryPartial" : "");
     const retry = ui.lastSubmit && (ui.error || ui.notice) && ui.value?.configured
       ? btn("deckAiRetryTurn", "retry-turn", 'id="deck-ai-retry-turn"', "small")
       : !ui.value && ui.error && host ? btn("deckAiRetryTurn", "load", "", "small") : "";
@@ -360,7 +379,7 @@ const DeckAI = (() => {
   function renderPanels() {
     const proposal = ui.value?.proposal;
     const draft = localDraft();
-    const hasProposal = Boolean(proposal?.changes?.length && proposal.deck_key === ui.value.deck?.key
+    const hasProposal = !isGeneral() && Boolean(proposal?.changes?.length && proposal.deck_key === ui.value.deck?.key
       || draft?.undo && deckKey(draft) === ui.value?.deck?.key);
     if (!hasProposal) ui.panel = "chat";
     const switches = part(".deck-ai-panel-switch");
@@ -387,16 +406,19 @@ const DeckAI = (() => {
     const focused = board.contains(document.activeElement) ? document.activeElement : null;
     const field = focused?.id || focused?.dataset.focus || focused?.dataset.ai;
     const scroller = part(".deck-ai-scroll");
-    const wasVisible = scroller.clientHeight > 0;
+    const sameThread = renderedThread === ui && !ui.restoreScroll;
+    const wasVisible = sameThread && scroller.clientHeight > 0;
     const atEnd = ui.stickToEnd || (wasVisible
       ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 32 : ui.scroll === null);
     const oldScroll = wasVisible ? scroller.scrollTop : ui.scroll;
     if (wasVisible) ui.scroll = atEnd ? null : oldScroll;
-    const openHistory = new Set([...board.querySelectorAll("[data-ai-history][open]")].map(item => item.dataset.aiHistory));
+    if (sameThread) rememberHistory();
+    ui.restoreScroll = false;
+    renderedThread = ui;
     part(".deck-ai-hero").innerHTML = headerMarkup();
     const context = part(".deck-ai-context");
-    context.hidden = !ui.value;
-    context.innerHTML = ui.value ? contextMarkup() : "";
+    context.hidden = !isGeneral() && !ui.value;
+    context.innerHTML = context.hidden ? "" : contextMarkup();
     part(".deck-ai-status").innerHTML = statusMarkup();
     part(".deck-ai-chat").setAttribute("aria-label", t("deckAiTalk"));
     scroller.setAttribute("aria-label", t("deckAiTalk"));
@@ -427,7 +449,7 @@ const DeckAI = (() => {
     }
     renderPanels();
     syncComposer();
-    for (const item of log.querySelectorAll("[data-ai-history]")) item.open = openHistory.has(item.dataset.aiHistory);
+    for (const item of log.querySelectorAll("[data-ai-history]")) item.open = ui.openHistory.has(item.dataset.aiHistory);
     if (scroller.clientHeight) scroller.scrollTop = atEnd ? scroller.scrollHeight : oldScroll || 0;
     ui.stickToEnd = false;
     if (field && (!focused.isConnected || !focused.getClientRects().length)) {
@@ -438,9 +460,13 @@ const DeckAI = (() => {
     }
   }
 
+  function rememberHistory() {
+    ui.openHistory = new Set([...board.querySelectorAll("[data-ai-history][open]")].map(item => item.dataset.aiHistory));
+  }
+
   function updateExpanded() {
     for (const entry of [$("deck-ai-builder-entry")].filter(Boolean)) {
-      entry.setAttribute("aria-expanded", String(ui.open));
+      entry.setAttribute("aria-expanded", String(ui.open && !isGeneral()));
       const dock = desktop.matches && $("deck-ai-dock") && host;
       if (dock) entry.removeAttribute("aria-haspopup");
       else entry.setAttribute("aria-haspopup", "dialog");
@@ -465,7 +491,7 @@ const DeckAI = (() => {
   function present() {
     if (!ui.open) { updateExpanded(); return; }
     const dock = $("deck-ai-dock"), dialog = $("deck-ai-dialog"), page = $("toth-page");
-    const target = page || (dock && desktop.matches && host ? dock : dialog);
+    const target = (ui.page && page) || (!isGeneral() && dock && desktop.matches && host ? dock : dialog);
     const active = ui.beforeFocus || (board.contains(document.activeElement) ? document.activeElement : null);
     ui.beforeFocus = null;
     const moved = board.parentElement !== target;
@@ -488,27 +514,41 @@ const DeckAI = (() => {
     clearInterval(ui.timer);
     ui.timer = setInterval(async () => {
       if (!ui.open || ui.inFlight || document.hidden) return;
-      const before = ui.value;
-      const generation = ui.generation;
+      const session = ui;
+      const { value: before, generation } = session;
       try {
-        const value = await read("state");
-        if (!ui.open || ui.inFlight || ui.value !== before || generation !== ui.generation) return;
+        const value = await readThread(session.thread);
+        if (ui !== session || !ui.open || ui.inFlight || ui.value !== before || generation !== ui.generation) return;
         if (before && value.revision === before.revision && value.configured === before.configured
           && value.allow_paired === before.allow_paired && value.inventory_status === before.inventory_status) return;
         if (!ui.lastSubmit) ui.error = "";
         accept(value);
         renderBoard();
       } catch (error) {
-        if (!ui.open || ui.inFlight || host || error.status !== 403 || generation !== ui.generation) return;
+        if (ui !== session || !ui.open || ui.inFlight || host || error.status !== 403 || generation !== ui.generation) return;
         if (ui.value) { accept(null); ui.error = t("deckAiHostOnly"); renderBoard(); }
       }
     }, 4000);
   }
 
-  async function open(trigger, seed = null, page = false) {
-    if (ui.open && !seed) { close(); return; }
+  function open(trigger, seed = null) {
+    const draft = activeDraft();
+    const thread = deckKey(draft) || "general";
+    if (ui.open && ui.thread === thread && !seed) { close(); return; }
+    void activate(thread, { trigger, seed });
+  }
+
+  async function activate(thread, { trigger = null, seed = null, page = false, from } = {}) {
+    close(false);
+    if (!threads.has(thread)) threads.set(thread, threadState(thread));
+    ui = threads.get(thread);
+    if (from) ui.back = from;
+    ui.page = page;
     ui.returnFocus = trigger;
     ui.open = true;
+    ui.restoreScroll = true;
+    part(".deck-ai-options").open = false;
+    part(".deck-ai-proposal-pane").scrollTop = 0;
     renderBoard();
     present();
     if (!page) part("#deck-ai-close")?.focus({ preventScroll: true });
@@ -520,34 +560,40 @@ const DeckAI = (() => {
     const failedTurn = ui.lastSubmit;
     const failure = { error: ui.error, notice: ui.notice };
     await perform("deckAiLoading", async current => {
-      const value = await read("state");
+      const draft = localDraft();
+      if (draft?.record.id && ui.thread.startsWith("local-")) await finishPromotion(ui.thread);
+      if (!current()) return;
+      const value = await readThread();
       if (!current()) return;
       accept(value);
-      const draft = state.route === "decks" ? activeDraft() : null;
-      if (seed) {
-        const sameSeed = ui.value.deck && Number(ui.value.seed_id) === seed;
-        const deck = draft ? (stale() ? ui.value.deck : deckBody(draft))
-          : sameSeed ? ui.value.deck : { key: freshKey(), name: cardName(seed).slice(0, 100), main: [], extra: [], side: [] };
-        if (!draft && !sameSeed) deck[state.cards.get(seed)?.extra ? "extra" : "main"].push(seed);
-        await sync(deck, seed, true);
-        if (current() && !ui.text.trim()) ui.text = t("deckAiBuildSeed");
-      } else if (draft && ui.value.deck?.key !== deckKey(draft)) await sync(deckBody(draft), draft.seed);
+      if (draft && draft === localDraft()) {
+        await sync(deckBody(draft), seed ?? ui.value.seed_id ?? draft.seed, seed !== null);
+        if (current() && seed && !ui.text.trim()) ui.text = t("deckAiBuildSeed");
+      } else if (isGeneral() && seed && !ui.text.trim()) {
+        ui.text = t("deckAiGeneralCard").replace("{card}", () => cardName(seed));
+      }
       if (current() && failedTurn && ui.lastSubmit === failedTurn) Object.assign(ui, failure);
     });
   }
 
   function enterPage(from) {
     if (state.route !== "toth" || ui.open) return;
-    if (from) ui.back = from;
-    void open(null, null, true);
+    void activate("general", { page: true, from });
   }
 
   function close(restore = true) {
     if (!ui.open) return;
     ui.open = false;
+    ui.generation += 1;
+    if (ui.turnAbort) {
+      ui.turnAbort.abort();
+      ui.notice = t("deckAiCanceled");
+    }
+    Object.assign(ui, { inFlight: false, busy: "", turnAbort: null, pendingTurn: null, stickToEnd: false });
     ui.beforeFocus = null;
     const scroller = part(".deck-ai-scroll");
     if (scroller.clientHeight) ui.scroll = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 32 ? null : scroller.scrollTop;
+    rememberHistory();
     clearInterval(ui.timer);
     const dock = $("deck-ai-dock"), dialog = $("deck-ai-dialog");
     if (dialog.open) dialog.close();
@@ -564,59 +610,90 @@ const DeckAI = (() => {
     destination?.focus({ preventScroll: true });
   }
 
+  const promotionKey = (profile, destination) => `deck-ai-promotion.${profile || "default"}.${destination}`;
+
+  async function finishPromotion(destination, profile = state.profile) {
+    const storageKey = promotionKey(profile, destination);
+    const promotion = stored(storageKey, null);
+    if (!promotion) return;
+    const { source, deck } = promotion;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (profile !== state.profile) return;
+      const stateFrom = await readThread(source);
+      if (profile !== state.profile) return;
+      if (!stateFrom.deck) { remember(storageKey, null); return; }
+      try {
+        const stateTo = await writeThread("context", "PUT", { revision: stateFrom.revision, deck, move_from: source }, undefined, destination);
+        remember(storageKey, null);
+        if (profile !== state.profile) return;
+        const previous = threads.get(source);
+        if (previous) {
+          const next = threads.get(destination) || threadState(destination);
+          Object.assign(next, { value: stateTo, text: next.text || previous.text, partial: previous.partial, missing: previous.missing });
+          threads.set(destination, next);
+          threads.delete(source);
+        }
+        return;
+      } catch (error) {
+        if (error.status !== 409 || attempt) throw error;
+      }
+    }
+  }
+
+  async function promoteDraft(draft, saved, profile) {
+    if (draft.game || draft.record.id || profile !== state.profile) return;
+    const source = deckKey(draft);
+    const destination = `local-${saved.id}`;
+    if (ui.thread === source) close(false);
+    const deck = { key: destination, name: saved.name, ...draftContents({ record: saved }) };
+    remember(promotionKey(profile, destination), { source, deck });
+    try { await finishPromotion(destination, profile); }
+    catch (error) {
+      if (threads.get(source)?.value?.deck) showToast(t("deckAiPromotionPending"));
+      if ([403, 404].includes(error.status) && !threads.has(source)) remember(promotionKey(profile, destination), null);
+    }
+  }
+
   function updateSelection() {
     const total = ui.value.proposal.changes.length;
     const size = ui.selected.size;
     board.querySelector("#deck-ai-count").textContent = t("deckAiSelected") + " · " + n(size);
     board.querySelector("#deck-ai-select").textContent = t(size === total ? "deckAiClear" : "deckAiSelectAll");
-    board.querySelector("#deck-ai-apply").disabled = !size || stale() || activeMismatch() || inventoryBlocked() || Boolean(localDraft()?.saving);
+    const draft = localDraft();
+    board.querySelector("#deck-ai-apply").disabled = !size || stale() || inventoryBlocked() || !draft || draft.saving;
   }
 
-  function saveApplied(deck, before, undo) {
-    const draft = activeDraft();
-    if (draft && deckKey(draft) === deck.key) {
-      Object.assign(draft.record, Object.fromEntries(sections.map(section => [section, deck[section]])));
-      draft.undo = undo;
-      if ($("draft-items")) updateDraft();
+  function saveApplied(draft, deck, undo, profile = state.profile) {
+    Object.assign(draft.record, Object.fromEntries(sections.map(section => [section, deck[section]])));
+    draft.undo = undo;
+    if (draft === activeDraft()) {
+      if (state.route === "decks" && $("draft-items")) updateDraft();
       else persistDraft();
-    } else {
-      const previous = localDraft();
-      const sameLocal = previous && deckKey(previous) === deck.key;
-      const saved = { ...(sameLocal ? previous : {}), type: "decks", key: sameLocal ? previous.key : deck.key,
-        record: { ...(sameLocal ? previous.record : {}), name: deck.name,
-          ...Object.fromEntries(sections.map(section => [section, deck[section]])) },
-        seed: before.seed_id, chooseSeed: false, source: previous?.source || "search", undo };
-      const saveSection = previous?.section || "main";
-      if (state.profile) {
-        const current = savedDraft();
-        if (current?.type === "lists") remember(profileBackup(), current);
-        storeDraft(state.profile, saved, saveSection);
-      } else ui.scratch = { ...saved, section: saveSection };
-    }
+    } else storeDraft(profile, draft, draft.section);
   }
 
   async function apply() {
-    if (!ui.selected.size || stale() || activeMismatch() || inventoryBlocked() || localDraft()?.saving) return;
+    const marker = localDraft();
+    if (!marker || marker.saving || !ui.selected.size || stale() || inventoryBlocked()) return;
     await perform("deckAiAppPending", async currentOperation => {
       const before = ui.value;
-      const marker = localDraft();
-      const contents = marker && deckBody(marker);
+      const contents = deckBody(marker);
       const initialProfile = state.profile;
-      const result = await write("apply", "POST", { revision: before.revision,
+      const result = await writeThread("apply", "POST", { revision: before.revision,
         proposal_id: before.proposal.id, selected: [...ui.selected] });
-      if (!currentOperation()) return;
-      accept(result.state);
-      const current = localDraft();
-      if (initialProfile !== state.profile || (contents ? !current || current.saving || !sameDeck(contents, deckBody(current)) : current)) {
-        ui.error = t("deckAiDraftChanged");
+      if (currentOperation()) accept(result.state);
+      if (initialProfile !== state.profile) return;
+      const current = activeDraft() === marker ? marker : marker.game ? savedGameDraft(marker.game.slot) : savedDraft();
+      if (current?.key !== marker.key || current.saving || !sameDeck(contents, deckBody(current))) {
+        if (currentOperation()) ui.error = t("deckAiDraftChanged");
         return;
       }
       const undo = Object.fromEntries(sections.map(section => [section, [...before.deck[section]]]));
-      saveApplied(result.deck, before, undo);
+      saveApplied(current, result.deck, undo, initialProfile);
       void fetchCards(sections.flatMap(section => result.deck[section])).then(() => {
         if (deckKey(activeDraft()) === result.deck.key && $("draft-items")) updateDraft();
       });
-      ui.notice = t("deckAiApplied");
+      if (currentOperation()) ui.notice = t("deckAiApplied");
     });
   }
 
@@ -625,49 +702,21 @@ const DeckAI = (() => {
     if (!draft?.undo || draft.saving) return;
     const current = deckBody(draft);
     const old = { ...current, ...draft.undo };
-    saveApplied(old, ui.value, null);
+    saveApplied(draft, old, null);
     if (!sameDeck(current, ui.value.deck)) {
       ui.notice = t("deckAiUndone");
       renderBoard();
       return;
     }
-    await perform("deckAiSyncing", async () => {
+    await perform("deckAiSyncing", async currentOperation => {
       await sync(old, ui.value.seed_id);
-      ui.notice = t("deckAiUndone");
+      if (currentOperation()) ui.notice = t("deckAiUndone");
     });
-  }
-
-  function edit() {
-    const { deck, seed_id: seed } = ui.value;
-    const previous = localDraft();
-    if (previous && deckKey(previous) !== deck.key) {
-      if (!profileBackup() || !window.confirm(t("deckAiReplace"))) return;
-      const displaced = savedDraft();
-      if (displaced && deckKey(displaced) !== deck.key) remember(profileBackup(), displaced);
-    }
-    close(false);
-    if (deckKey(activeDraft()) === deck.key) {
-      if (state.route !== "decks") location.hash = deckHref(state.draft.game ? "game-" + state.draft.game.slot : "");
-      else $("record-name")?.focus({ preventScroll: true });
-      return;
-    }
-    const next = previous && deckKey(previous) === deck.key ? previous : { type: "decks", key: deck.key,
-      record: { name: deck.name, ...Object.fromEntries(sections.map(section => [section, deck[section]])) },
-      seed, chooseSeed: false, source: "search" };
-    if (state.route === "decks") useDraft(next);
-    else { ui.pendingEditor = next; location.hash = "decks"; }
   }
 
   function useDraft(draft) {
     startDraft("decks", draft.record, draft.seed, draft);
     $("record-name")?.focus({ preventScroll: true });
-  }
-
-  function enterEditor() {
-    if (!ui.pendingEditor || state.route !== "decks") return;
-    const draft = ui.pendingEditor;
-    ui.pendingEditor = null;
-    useDraft(draft);
   }
 
   function restoreDraft() {
@@ -682,7 +731,7 @@ const DeckAI = (() => {
   async function send() {
     const prompt = ui.text.trim();
     const retry = retryBody();
-    if (!prompt || !ui.value?.configured || ui.inFlight || stale()) return;
+    if (part("#deck-ai-send").disabled || !prompt) return;
     const body = retry || { revision: ui.value.revision, text: prompt, request_id: freshKey(),
       allow_partial: ui.partial, allow_missing: ui.missing, language: prefs.lang === "en" ? "en" : "pt" };
     const controller = new AbortController();
@@ -692,7 +741,7 @@ const DeckAI = (() => {
     ui.stickToEnd = true;
     part(".deck-ai-options").open = false;
     await perform("deckAiSending", async current => {
-      const value = await write("turn", "POST", body, controller.signal);
+      const value = await writeThread("turn", "POST", body, controller.signal);
       if (!current()) return;
       ui.pendingTurn = null;
       accept(value);
@@ -714,11 +763,15 @@ const DeckAI = (() => {
       case "retry-turn": void send(); break;
       case "load": void load(); break;
       case "panel": ui.panel = action.dataset.panel; renderBoard(); break;
-      case "edit": edit(); break;
-      case "new": void perform("deckAiSyncing", () => sync({ key: freshKey(), name: "", main: [], extra: [], side: [] }, null, true)); break;
+      case "archive":
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+          navigateDeckArchive();
+        }
+        break;
       case "use": void perform("deckAiSyncing", async () => {
         const draft = localDraft();
-        if (draft) await sync(deckBody(draft), compatibleLocalSeed(), true);
+        if (draft) await sync(deckBody(draft), ui.value.seed_id ?? draft.seed, true);
       }); break;
       case "prompt": {
         const prompt = part("#deck-ai-prompt");
@@ -785,6 +838,73 @@ const DeckAI = (() => {
     return config.value?.choices.find(item => item.id === config.working.provider);
   }
 
+  function clearCatalog() {
+    config.catalog?.controller.abort();
+    config.catalog = null;
+  }
+
+  const catalogRows = () => config.catalog?.value?.models || [];
+  const billingFor = row => Object.hasOwn(billingLabels, row.billing) ? row.billing : "unknown";
+
+  function modelResults() {
+    const models = catalogRows();
+    const { query = "", billing = "" } = config.catalog || {};
+    const term = query.trim().toLocaleLowerCase();
+    const filtered = models.filter(row => (!billing || billingFor(row) === billing)
+      && `${row.label} ${row.id}`.toLocaleLowerCase().includes(term));
+    if (!filtered.length) return `<p class="muted">${esc(t(models.length ? "deckAiModelsNoMatch" : "deckAiModelsEmpty"))}</p>`;
+    return `<ul class="deck-ai-model-results" aria-label="${esc(t("deckAiModel"))}">${filtered.map(row => {
+      const label = row.label || row.id;
+      const billing = billingFor(row);
+      return `<li><button type="button" class="deck-ai-model-choice" data-ai="pick-model" data-model="${esc(row.id)}"
+        aria-pressed="${row.id === config.working.model}"><span><strong>${esc(label)}</strong>${label === row.id ? "" : `<small>${esc(row.id)}</small>`}</span>
+        <small class="deck-ai-billing" data-billing="${billing}">${esc(t(billingLabels[billing]))}</small></button></li>`;
+    }).join("")}</ul>`;
+  }
+
+  function modelCatalogMarkup(provider) {
+    if (!provider || provider.id === "none") return "";
+    const catalog = config.catalog;
+    const hasModels = catalogRows().length > 0;
+    const unavailable = config.working.remove ? "deckAiModelsRemove"
+      : provider.auth === "oauth" && !config.working.account ? "deckAiModelsAccount" : "";
+    const categories = [...new Set(catalogRows().map(billingFor))];
+    const url = catalog?.value?.billing_url;
+    const pricing = /^https:\/\//.test(url || "")
+      ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("deckAiBillingDetails"))}</a>` : "";
+    const feedback = unavailable ? t(unavailable) : catalog?.error || (catalog?.busy ? t("deckAiModelsLoading") : "");
+    return `<section class="deck-ai-model-catalog" aria-label="${esc(t("deckAiListModels"))}">
+      <div class="actions">${btn("deckAiListModels", "list-models", `id="deck-ai-list-models" aria-controls="deck-ai-model-results"${unavailable ? " disabled" : ""}${catalog?.busy ? ' aria-disabled="true"' : ""}`, "small")}${pricing}</div>
+      <div class="deck-ai-model-feedback${catalog?.error ? " deck-ai-error" : ""}" role="status">${esc(feedback)}</div>
+      ${hasModels ? `<div class="deck-ai-model-filters"><label class="field" for="deck-ai-model-search"><span>${esc(t("deckAiModelSearch"))}</span>
+        <input type="search" id="deck-ai-model-search" value="${esc(catalog.query)}" autocomplete="off"></label>
+        <label class="field" for="deck-ai-model-billing"><span>${esc(t("deckAiModelBilling"))}</span><select id="deck-ai-model-billing">
+          <option value="">${esc(t("deckAiAllBilling"))}</option>${categories.map(key => `<option value="${key}" ${key === catalog.billing ? "selected" : ""}>${esc(t(billingLabels[key]))}</option>`).join("")}
+        </select></label></div>` : ""}
+      <div id="deck-ai-model-results" aria-busy="${Boolean(catalog?.busy)}">${catalog?.value ? modelResults() : ""}</div></section>`;
+  }
+
+  async function listModels() {
+    if (config.catalog?.busy || config.working.remove) return;
+    const provider = currentProvider();
+    const body = { provider: provider.id };
+    if (provider.auth === "api_key") {
+      const key = settings.querySelector("#deck-ai-key")?.value.trim();
+      if (key) body.api_key = key;
+    } else if (provider.auth === "oauth" && config.working.account) body.account_id = config.working.account;
+    const catalog = { busy: true, query: "", billing: "", controller: new AbortController() };
+    config.catalog = catalog;
+    renderSettings();
+    try {
+      catalog.value = await write("models", "POST", body, catalog.controller.signal);
+    } catch (error) {
+      catalog.error = error.code === "provider_not_configured" && provider.auth === "api_key" ? t("deckAiModelsKey") : error.message;
+    } finally {
+      catalog.busy = false;
+      if (config.catalog === catalog) renderSettings();
+    }
+  }
+
   function authMarkup() {
     const auth = config.auth;
     const names = { connected: "deckAiAccountReady", pending: "deckAiAccountPending", permission_required: "deckAiAccountPermission",
@@ -816,10 +936,14 @@ const DeckAI = (() => {
       <input type="password" id="deck-ai-key" autocomplete="new-password" maxlength="4096" ${work.remove ? "disabled" : ""}>
       ${hasKey ? `<small>${esc(t("deckAiKeySaved"))}</small>` : ""}</label>
       ${hasKey ? `<label class="check"><input type="checkbox" id="deck-ai-remove-key" ${work.remove ? "checked" : ""}>${esc(t("deckAiRemoveKey"))}</label>` : ""}` : "";
-    const models = provider?.auth === "oauth" ? auth?.models || [] : [];
-    const oauthAvailable = provider?.auth === "oauth" && auth?.connected && auth.active_account === work.account;
+    const activeOauth = auth?.connected && auth.active_account === work.account;
+    const available = activeOauth ? auth.models || [] : [];
+    const models = provider?.auth === "oauth"
+      ? [...new Map([...available, ...catalogRows()].map(row => [row.id, row])).values()] : [];
+    const oauthAvailable = provider?.auth === "oauth" && (activeOauth || models.length > 0);
     const modelControl = provider?.auth === "oauth"
       ? `<select id="deck-ai-model" ${!oauthAvailable || !models.length ? "disabled" : ""}><option value="">${esc(t("deckAiModel"))}</option>
+        ${work.model && !models.some(item => item.id === work.model) ? `<option value="${esc(work.model)}" selected>${esc(work.model)}</option>` : ""}
         ${models.map(item => `<option value="${esc(item.id)}" ${item.id === work.model ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("")}</select>`
       : `<input id="deck-ai-model" type="text" maxlength="180" value="${esc(work.model)}" placeholder="${esc(provider?.default_model || "")}" autocomplete="off">`;
     const choices = config.value.choices.map(item => `<option value="${esc(item.id)}" ${item.id === work.provider ? "selected" : ""}>
@@ -827,8 +951,9 @@ const DeckAI = (() => {
     return `<form id="deck-ai-settings-form"><fieldset ${config.busy ? "disabled" : ""}>
       <div class="deck-ai-settings-fields"><label class="field" for="deck-ai-provider"><span>${esc(t("deckAiProvider"))}</span>
       <select id="deck-ai-provider">${choices}</select></label>${work.provider !== "none" ?
-        `<label class="field" for="deck-ai-model"><span>${esc(t("deckAiModel"))}</span>${modelControl}</label>` : ""}${keyField}</div>
+        `<label class="field" for="deck-ai-model"><span>${esc(t(provider?.auth === "oauth" ? "deckAiModel" : "deckAiModelId"))}</span>${modelControl}</label>` : ""}${keyField}</div>
       ${provider?.auth === "oauth" ? authMarkup() : ""}
+      ${modelCatalogMarkup(provider)}
       <label class="check deck-ai-settings-paired"><input id="deck-ai-pair" type="checkbox" ${work.allow_paired ? "checked" : ""}>${esc(t("deckAiPaired"))}</label>
       <div class="actions"><button type="submit" class="button primary">${esc(t("save"))}</button>
       ${work.provider !== "none" ? btn("deckAiTest", "test", provider?.auth === "oauth" && (!oauthAvailable || !models.length) ? "disabled" : "") : ""}</div>
@@ -899,11 +1024,27 @@ const DeckAI = (() => {
   }
 
   settings.addEventListener("input", event => {
-    if (event.target.id === "deck-ai-model") config.working.model = event.target.value;
+    const { id, value } = event.target;
+    if (id === "deck-ai-model") {
+      config.working.model = value;
+      const results = settings.querySelector("#deck-ai-model-results");
+      if (config.catalog?.value && results) results.innerHTML = modelResults();
+    }
+    if (id === "deck-ai-key" && config.catalog) {
+      clearCatalog();
+      const caret = event.target.selectionStart;
+      renderSettings();
+      settings.querySelector("#deck-ai-key")?.setSelectionRange(caret, caret);
+    }
+    if (id === "deck-ai-model-search" && config.catalog?.value) {
+      config.catalog.query = value;
+      settings.querySelector("#deck-ai-model-results").innerHTML = modelResults();
+    }
   });
   settings.addEventListener("change", event => {
     const { id, value, checked } = event.target;
     if (id === "deck-ai-provider") {
+      clearCatalog();
       config.working.provider = value;
       config.working.remove = false;
       config.working.model = value === config.value.provider ? config.value.model || ""
@@ -911,13 +1052,18 @@ const DeckAI = (() => {
       renderSettings({ clearKey: true });
     }
     if (id === "deck-ai-account") {
+      clearCatalog();
       config.working.account = value;
       config.working.model = value === config.auth?.active_account
         ? (config.value.provider === "chatgpt" ? config.value.model : config.auth?.models?.[0]?.id) || "" : "";
       renderSettings();
     }
     if (id === "deck-ai-pair") config.working.allow_paired = checked;
-    if (id === "deck-ai-remove-key") { config.working.remove = checked; renderSettings({ clearKey: true }); }
+    if (id === "deck-ai-remove-key") { clearCatalog(); config.working.remove = checked; renderSettings({ clearKey: true }); }
+    if (id === "deck-ai-model-billing" && config.catalog?.value) {
+      config.catalog.billing = value;
+      settings.querySelector("#deck-ai-model-results").innerHTML = modelResults();
+    }
   });
   settings.addEventListener("submit", event => {
     event.preventDefault();
@@ -935,6 +1081,12 @@ const DeckAI = (() => {
     const control = event.target.closest("[data-ai]");
     if (!control || control.disabled || config.busy) return;
     const action = control.dataset.ai;
+    if (action === "list-models") void listModels();
+    if (action === "pick-model") {
+      config.working.model = control.dataset.model;
+      settings.querySelector("#deck-ai-model").value = config.working.model;
+      for (const option of settings.querySelectorAll("[data-model]")) option.setAttribute("aria-pressed", String(option === control));
+    }
     if (action === "settings-retry") void settingTask(async () => initializeSettings(await read("settings")));
     if (action === "test") {
       const body = settingsBody();
@@ -944,6 +1096,7 @@ const DeckAI = (() => {
       });
     }
     if (action === "sign-in" || action === "new-account") void settingTask(async () => {
+      clearCatalog();
       const newAccount = action === "new-account";
       const result = await write("auth/start", "POST", newAccount ? { new_account: true }
         : config.working.account ? { account_id: config.working.account } : {});
@@ -954,6 +1107,7 @@ const DeckAI = (() => {
       startAuthPolling();
     });
     if (action === "sign-out") void settingTask(async () => {
+      clearCatalog();
       config.auth = await write("auth/logout", "POST", {});
       clearInterval(config.timer);
       config.url = "";
@@ -964,12 +1118,14 @@ const DeckAI = (() => {
   });
 
   function mount() {
+    if (ui.open && !isGeneral() && !localDraft()) close(false);
     present();
     if (ui.open && !ui.inFlight) renderBoard();
     const mountPoint = $("deck-ai-settings");
     if (!host || !mountPoint) {
       config.beforeFocus = null;
       config.active = false;
+      clearCatalog();
       const key = settings.querySelector("#deck-ai-key");
       if (key) key.value = "";
       return;
@@ -988,24 +1144,20 @@ const DeckAI = (() => {
   }
 
   return {
-    install: dictionary => Object.assign(dictionary, labels), mount, open, close, enterEditor, enterPage, hasBackup, restoreDraft,
+    install: dictionary => Object.assign(dictionary, labels), mount, open, close, enterPage, hasBackup, restoreDraft, promoteDraft,
     beforeRender: () => {
       const focus = document.activeElement;
       if (board.contains(focus)) ui.beforeFocus = focus;
       if (settings.contains(focus)) config.beforeFocus = focus;
     },
-    draftChanged: () => { if (ui.open && !ui.inFlight) renderBoard(); },
+    draftChanged: () => {
+      if (ui.open && !isGeneral() && !localDraft()) close(false);
+      else if (ui.open && !ui.inFlight) renderBoard();
+    },
     resetProfile: () => {
       close(false);
-      ui.generation += 1;
-      ui.turnAbort?.abort();
-      accept(null);
-      Object.assign(ui, { text: "", scratch: null, lastSubmit: null, pendingTurn: null, turnAbort: null,
-        inFlight: false, busy: "", notice: "", error: "", scroll: null, panel: "chat" });
-    },
-    persistScratch: () => {
-      if (ui.scratch && !savedDraft()) storeDraft(state.profile, ui.scratch, ui.scratch.section);
-      ui.scratch = null;
+      threads.clear();
+      ui = threadState("general");
     },
   };
 })();

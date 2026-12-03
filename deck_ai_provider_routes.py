@@ -36,6 +36,13 @@ class OAuthStart(BaseModel):
     new_account: bool = False
 
 
+class ModelCatalogRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    provider: Provider
+    api_key: Credential | None = None
+    account_id: Account | None = None
+
+
 def fail(status, code, message):
     raise HTTPException(status, detail={"code": code, "message": message}, headers=NO_STORE)
 
@@ -117,6 +124,16 @@ def register_deck_ai_provider_routes(app, access, providers):
         except ProviderError as error:
             log_event("warning", "deck_ai", "provider_test_failed", "Falha no teste de provedor do Toth.",
                       source=patch.provider, code=error.code, status=getattr(error, "status", None))
+            _provider_error(error)
+
+    @app.post(PREFIX + "/models")
+    async def model_catalog(request: Request):
+        _host(request, access)
+        query = await _parse(request, ModelCatalogRequest)
+        try:
+            result = await run_in_threadpool(providers.model_catalog, query.provider, query.api_key, query.account_id)
+            return _reply(result)
+        except ProviderError as error:
             _provider_error(error)
 
     @app.post(PREFIX + "/auth/start")

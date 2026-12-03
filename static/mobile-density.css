@@ -143,19 +143,14 @@
 
   .deck-archive-hero { min-height: 0; padding: 10px; margin-block-end: 8px; }
   .feature-controls { align-items: start; gap: 8px; }
-  .deck-shelf { padding: 8px; margin-block-end: 10px; }
-  .shelf-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 6px; margin-block-start: 6px; }
-  .shelf-item { min-width: 0; grid-template-rows: 94px auto; }
-  .shelf-item .shelf-fan { scale: .71; transform-origin: top center; }
-  .shelf-plaque { gap: 3px; padding: 6px; }
+  .deck-shelf { margin-block: 12px; }
+  .shelf-plaque { padding: 5px 3px; }
   .deck-detail-nav { margin-block-end: 7px; }
   .deck-detail-hero { grid-template-columns: minmax(0, 1fr) minmax(72px, .58fr); gap: 4px 8px; padding: 9px; margin-block-end: 9px; }
   .deck-detail-hero > :first-child { display: contents; }
   .deck-detail-hero > :first-child > :not(.actions) { grid-column: 1; }
   .deck-detail-hero > :first-child > .actions { grid-column: 1 / -1; margin: 0; }
-  .deck-detail-hero > .shelf-cover { grid-column: 2; grid-row: 1 / span 4; min-height: 94px; align-self: center; }
-  .deck-detail-hero .shelf-fan { scale: .68; height: 94px; transform-origin: top center; }
-  .deck-detail-hero .deck-cover-avatar { --deck-portrait-size: 31px; }
+  .deck-detail-hero > .shelf-cover { --shelf-case-height: 115px; grid-column: 2; grid-row: 1 / span 4; align-self: center; }
   .deck-detail-hero h1 { font-size: clamp(1.43rem, 5.9vw, 2.2rem); }
   .deck-detail-hero .deck-measures { margin: 3px 0; }
   #view .deck-editor .builder-panel { padding: 8px; }
