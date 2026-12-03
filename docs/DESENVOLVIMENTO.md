@@ -30,6 +30,7 @@ python backend.py --save ".\demo\savegame.dat" --game-dir ".\demo\jogo" --db ".\
 | Interface | `dashboard()`, `deckView()` e `editorView()` em [static/app.js](../static/app.js) renderizam a Central, a estante e o montador. `campaignShowcase()` em [static/showcase.js](../static/showcase.js) monta as telas de campanha. Os gráficos usam Chart.js empacotado localmente. |
 | Gravação de decks | `edit_game_slot()` em [decks.py](../decks.py) atende `PUT /api/save/slots/{slot}`. `slot_confirmation()` acompanha a confirmação da gravação. `export_save_copy()` prepara a cópia para exportar. |
 | Compras e probabilidades | [booster_opening.py](../booster_opening.py), [booster_fifo.py](../booster_fifo.py), [acquisition_odds.py](../acquisition_odds.py) e [pack_routes.py](../pack_routes.py) concentram sorteio, fila, planejamento e rotas de pacotes. |
+| Assistente de baralhos | [deck_ai.py](../deck_ai.py) mantém a conversa e valida as propostas. [deck_ai_providers.py](../deck_ai_providers.py) contém os adaptadores e o login com ChatGPT. [deck_ai_provider_routes.py](../deck_ai_provider_routes.py) expõe configuração e sessão apenas no host. |
 | Tracker e logs | [duel_tracker.py](../duel_tracker.py) mantém o estado de `/api/duel-tracker/state`. `game_native` identifica a leitura do jogo. A visão registra `zones` e eventos `zone_change`. [program_logs.py](../program_logs.py) armazena os logs. |
 | Atualizador | `CheckAsync()`, `SelectRelease()` e `PrepareInstallerAsync()` em [desktop/DesktopUpdates.cs](../desktop/DesktopUpdates.cs) cobrem consulta, escolha do pacote e preparo do MSI. [InstallerUpdate.c](../InstallerUpdate.c) e [Millennium.wxs](../Millennium.wxs) tratam a instalação existente. |
 
@@ -46,7 +47,7 @@ wix extension add WixToolset.Util.wixext/6.0.2
 
 [Build.ps1](../Build.ps1) gera o arquivo em `dist\MillenniumCompanion-<versão do pacote>-x64.msi`. A opção `-Destination` define outro destino.
 
-Para o atualizador detectar a entrega, publique uma release estável no GitHub e anexe o MSI com esse padrão de nome. Antes da publicação, compare o SHA-256 local com o digest do arquivo enviado. Depois confira a resposta pública de `/releases/latest`. O atualizador usa a versão numérica do pacote para decidir se há atualização e a tag da release para apresentar a versão pública. Por exemplo, `v9.10.3` é a versão pública e `0.7.32` é a versão do MSI correspondente.
+Para o atualizador detectar a entrega, publique uma release estável no GitHub e anexe o MSI com esse padrão de nome. Antes da publicação, compare o SHA-256 local com o digest do arquivo enviado. Depois confira a resposta pública de `/releases/latest`. O atualizador usa a versão numérica do pacote para decidir se há atualização e a tag da release para apresentar a versão pública. Por exemplo, `v9.11.0` é a versão pública e `0.7.33` é a versão do MSI correspondente.
 
 A versão pública da janela vem de `InformationalVersion` em [MillenniumCompanion.csproj](../desktop/MillenniumCompanion.csproj). O número do pacote é usado na compilação, no MSI e no controle de cache do servidor. A distribuição inclui o software e o material gráfico do Companion. Os dados de catálogo são lidos da instalação local do jogo.
 

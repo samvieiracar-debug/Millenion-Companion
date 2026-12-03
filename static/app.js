@@ -206,6 +206,7 @@ const copy = {
   savingDraft: "Salvando…|Saving…", skipToContent: "Pular para o conteúdo|Skip to content",
 };
 Object.assign(copy, showcaseCopy);
+DeckAI.install(copy);
 
 const paths = {
   home: '<path d="M3 10 12 3l9 7v10H3zM9 20v-6h6v6"/>',
@@ -224,9 +225,15 @@ const paths = {
   muted: '<path d="M6 10v4l-2 3h16m-2-3v-4a6 6 0 0 0-8-5m0 15h4M3 3l18 18"/>',
   arrow: '<path d="M4 12h15m-5-5 5 5-5 5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  chat: '<path d="M20 11.5a6.5 6.5 0 0 1-6.5 6.5H9l-5 3v-5.5A6.5 6.5 0 0 1 9.5 5h4a6.5 6.5 0 0 1 6.5 6.5zM9 11.5h.01m3 0h.01m3 0h.01"/>',
+  arrowUp: '<path d="M12 19V5m-5 5 5-5 5 5"/>',
+  back: '<path d="M20 12H5m5 5-5-5 5-5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
 };
 const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths[name] + '</svg>';
-const routes = ["home", "collection", "packs", "decks", "campaign", "gallery", "stats", "history", "achievements", "devices", "settings"];
+const routes = ["home", "collection", "packs", "decks", "toth", "campaign", "gallery", "stats", "history", "achievements", "devices", "settings"];
 const host = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem("millennium." + key)) ?? fallback; }
@@ -327,13 +334,14 @@ function updateConnection() {
 }
 function updateChrome() {
   document.documentElement.dataset.theme = prefs.theme;
+  document.body.classList.toggle("toth-page-open", state.route === "toth");
   document.documentElement.lang = locale();
   document.querySelector('meta[name="theme-color"]').content = prefs.theme === "dark" ? "#101011" : "#e8dccb";
   $("nav").setAttribute("aria-label", t("nav"));
   document.querySelector(".skip").textContent = t("skipToContent");
   $("nav").innerHTML = routes.map(route => '<a class="nav-link" href="#' + route + '"'
     + (state.route === route ? ' aria-current="page"' : '') + '><img class="nav-art" src="' + companionAssetRoot + 'art/'
-    + (route === "gallery" ? "cinematic-gallery-icon" : "nav-" + route)
+    + (route === "gallery" ? "cinematic-gallery-icon" : route === "toth" ? "toth-icon" : "nav-" + route)
     + '.webp" width="32" height="32" alt="">' + esc(t(route)) + '</a>').join("");
   $("breadcrumb").textContent = t(state.route);
   $("menu").setAttribute("aria-label", t("menu"));
@@ -694,13 +702,15 @@ function deckView() {
   const actions = tab === "lists" ? '<div class="actions">' + button("newList", "new-list", "", "primary", "plus")
     + (savedDraft()?.type === "lists" ? button("resumeEditing", "draft-resume", "", "small") : "") + "</div>" : '<div class="actions">'
     + button("newDeck", "new-deck", "", "primary", "plus") + button("importYdk", "import-ydk")
-    + (savedDraft()?.type === "decks" ? button("resumeEditing", "draft-resume", "", "small") : "") + "</div>";
+    + '<a href="#toth" id="deck-ai-archive-entry" class="button small deck-ai-entry">' + icon("chat") + esc(t("deckAiTitle")) + '</a>'
+    + (savedDraft()?.type === "decks" ? button("resumeEditing", "draft-resume", "", "small") : "")
+    + (DeckAI.hasBackup() ? button("deckAiRestore", "deck-ai-restore", "", "small") : "") + "</div>";
   const inGame = (state.save?.data?.decks || []).map(deck => ["game-" + deck.slot, deck]);
   const local = state.records.decks.map(deck => [String(deck.id), deck]);
   return '<section class="deck-archive-hero room-art">' + head("deckArchive", "deckDesc", actions) + '</section>'
     + tabs(tab, ["plans", "lists", "compare"], "deck-tab")
     + (tab === "plans" ? featureSettings() + deckShelf("gameShelf", inGame, "game-shelf", "noGameDecks")
-      + deckShelf("localShelf", local, "local-shelf", "noLocalDecks")
+    + deckShelf("localShelf", local, "local-shelf", "noLocalDecks")
       : tab === "lists" ? panel("lists", listRecords()) : panel("compare", comparisonView()));
 }
 function currentSection() {
@@ -984,6 +994,7 @@ function editorView() {
   const locked = draft.saving ? "disabled" : "";
   const controls = button("save", "draft-save", locked, "primary")
     + (host && !isList && !draft.game ? button("useSelectedSlot", "draft-save-game", locked, "small") : "");
+  const aiButton = isList ? "" : button("deckAiTitle", "deck-ai-open", 'id="deck-ai-builder-entry"', "small deck-ai-entry", "chat");
   const excluded = sections.filter(part => draft.excluded?.[part]).map(part => t(part) + " +" + n(draft.excluded[part]));
   const overflowNotice = excluded.length ? '<p class="issues" role="status">' + esc(t("draftOverflow")) + " · "
     + esc(excluded.join(" · ")) + "</p>" : "";
@@ -994,7 +1005,7 @@ function editorView() {
     + '<div class="builder-drag-preview" aria-hidden="true" hidden></div><div class="builder-drag-hint" aria-hidden="true" hidden></div>';
   return '<header class="builder-command room-art"><h1>' + esc(t(isList ? "lists" : "deckBuilder")) + '</h1>'
     + '<div class="builder-name">' + name + '</div><div class="actions builder-command-actions">'
-    + controls + button("cancel", "draft-cancel", draft.saving && (!draft.waiting || draft.applying) ? "disabled" : "", "small") + '</div></header>'
+    + aiButton + controls + button("cancel", "draft-cancel", draft.saving && (!draft.waiting || draft.applying) ? "disabled" : "", "small") + '</div></header>'
     + '<div id="draft-save-status" role="status">' + gameDraftStatus(draft) + '</div>' + overflowNotice + deckFields
     + (isList ? "" : acquisitionView(draft))
     + (isList ? "" : '<div class="draft-mobile-tabs" role="group" aria-label="' + esc(t("deckBuilder")) + '">'
@@ -1018,7 +1029,8 @@ function editorView() {
     + (isList || draft.chooseSeed ? "" : '<p class="builder-drag-help">' + esc(t("draftDragHelp")) + '</p>')
     + (related ? '<div id="draft-related" data-card-list="draft-related">' + relatedResults() + '</div>' : '<div id="builder-search"></div>')
     + '</section>'
-    + '<div id="suggestion-items">' + suggestionResults() + "</div></div>" + dropTargets + "</div>";
+    + '<div id="suggestion-items">' + suggestionResults() + "</div></div>"
+    + (isList ? "" : '<aside id="deck-ai-dock" hidden></aside>') + dropTargets + "</div>";
 }
 
 const restrictionTabs = [
@@ -1167,7 +1179,7 @@ function settingsView() {
       + '>' + esc(t("sound")) + '</label><p class="status-text">' + esc(t("soundDesc")) + "</p>"
       + button("testSound", "test-sound") + '<label class="check"><input type="checkbox" id="muted-setting"'
       + (prefs.muted ? " checked" : "") + '>' + esc(t("mute")) + "</label>") + "</div>" + desktopWindowSettingsView() + DesktopUpdate.settings()
-    + (host ? '<div id="save-settings"></div>' : "")
+    + (host ? '<div id="save-settings"></div><div id="deck-ai-settings" tabindex="-1"></div>' : "")
     + panel("dataSource", '<p class="status-text">' + esc(t("subtitle")) + "</p>" + (host ? link("apiDocs", "/docs", "small") : ""));
 }
 
@@ -1214,7 +1226,8 @@ function cardViewerPresentation(card, entry) {
       const present = specialList(key)?.cards.includes(card.id);
       return button(key, "favorite",
         idAttr(card.id) + ' data-value="' + key + '" aria-pressed="' + Boolean(present) + '"', "small");
-    }).join("") + '</div><div data-viewer-part="feedback" class="card-viewer-feedback" role="status" hidden></div>';
+    }).join("") + button("deckAiCard", "deck-ai-card", idAttr(card.id), "small deck-ai-entry", "chat")
+    + '</div><div data-viewer-part="feedback" class="card-viewer-feedback" role="status" hidden></div>';
   const reading = cardViewerFacts(card, entry.rarity ?? card.rarity)
     + '<section class="card-viewer-effect"><h3>' + esc(t("cardEffect")) + '</h3><p>'
     + esc(card.description || t("unavailable")) + '</p></section>'
@@ -1250,7 +1263,7 @@ function importDialog() {
 
 const views = { home: dashboard, collection: collectionView, packs: packsView, decks: deckView, campaign: campaignShowcase,
   stats: statsView, history: historyView, achievements: achievementsShowcase, devices: devicesView,
-  gallery: galleryView, settings: settingsView };
+  gallery: galleryView, settings: settingsView, toth: () => '<div id="toth-page"></div>' };
 let viewSearch;
 let restrictionSearch;
 let logsView;
@@ -1295,6 +1308,7 @@ function navigateToCampaignDuel(view) {
 function render({ preserve = true } = {}) {
   const view = $("view");
   const previous = preserve && view.contains(document.activeElement) ? document.activeElement : null;
+  DeckAI.beforeRender();
   const details = new Map(preserve ? [...view.querySelectorAll("details[data-detail-key]")]
     .map(item => [item.dataset.detailKey, item.open]) : []);
   cancelDraftDrag();
@@ -1351,6 +1365,7 @@ function render({ preserve = true } = {}) {
       });
     }
     restoreViewFocus(view, previous);
+    DeckAI.mount();
     navigateToCampaignDuel(view);
     const featuredDeck = view.querySelector("[data-gallery-featured]");
     if (featuredDeck) {
@@ -1423,6 +1438,7 @@ function updateDraft(inventoryChanged = false) {
     viewerAdd.disabled = control.disabled;
   }
   persistDraft();
+  DeckAI.draftChanged();
 }
 function redrawDraftList(root, markup, fallback) {
   const active = root.contains(document.activeElement) ? document.activeElement : null;
@@ -1437,7 +1453,8 @@ function redrawDraftList(root, markup, fallback) {
   const cards = [...root.querySelectorAll(selector)];
   (match || cards[Math.max(0, Math.min(before, cards.length - 1))] || fallback())?.focus({ preventScroll: true });
 }
-function switchPage(route, focus = false) {
+function switchPage(route, focus = false, previousHash = "#home") {
+  DeckAI.close(false);
   if (state.slotDialog && state.slotDialog.hash !== location.hash && $("detail").open) $("detail").close();
   const [fragment, search = ""] = route.split("?", 2);
   const [section, item, subitem] = fragment.split("/");
@@ -1452,6 +1469,7 @@ function switchPage(route, focus = false) {
     state.activity.loading = false;
   }
   CardViewer.close();
+  const previousRoute = state.route;
   state.route = routes.includes(section) ? section : "home";
   state.historyTab = section === "history" && (item === "logs" || item === "matches") ? item : "game";
   state.statsTab = section === "stats" && item === "decks" ? "decks" : "general";
@@ -1464,8 +1482,11 @@ function switchPage(route, focus = false) {
   state.packDeck = isDeckKey(packDeck) ? packDeck : "";
   const previousDeck = state.deckFocus;
   state.deckFocus = section === "decks" && isDeckKey(item) ? item : "";
-  if (state.draft?.game && state.deckFocus !== "game-" + state.draft.game.slot) state.draft = null;
-  if (state.deckFocus && previousDeck !== state.deckFocus) state.draft = null;
+  if (state.route !== "toth") {
+    const draftGameKey = state.draft?.game ? "game-" + state.draft.game.slot : "";
+    if (draftGameKey && state.deckFocus !== draftGameKey) state.draft = null;
+    if (state.deckFocus && previousDeck !== state.deckFocus && !(previousRoute === "toth" && state.deckFocus === draftGameKey)) state.draft = null;
+  }
   if (section === "decks" && focus) state.deckTab = "plans";
   state.campaignFocus = section === "campaign" && /^[0-5]$/.test(item || "") ? Number(item) : null;
   state.campaignDuel = state.campaignFocus !== null && /^[1-9]\d*$/.test(subitem || "") ? Number(subitem) : null;
@@ -1491,7 +1512,15 @@ function switchPage(route, focus = false) {
   }
   pendingCampaignDuel = state.campaignDuel;
   render({ preserve: false });
-  if (state.route === "settings") requestDesktopWindow("get");
+  DeckAI.enterPage(previousHash);
+  if (state.route === "settings") {
+    requestDesktopWindow("get");
+    if (item === "toth") {
+      const tothSettings = $("deck-ai-settings");
+      tothSettings?.focus({ preventScroll: true });
+      tothSettings?.scrollIntoView({ block: "start" });
+    }
+  }
   void hydrate();
   reloadDiscoveredCatalog();
 }
@@ -1697,7 +1726,7 @@ async function hydrate() {
     if (current()) {
       state.loading = false;
       $("view").setAttribute("aria-busy", "false");
-      if ((state.error && route !== "devices") || !["collection", "packs", "history", "devices"].includes(route)
+      if ((state.error && route !== "devices") || !["collection", "packs", "history", "devices", "toth"].includes(route)
           && !(route === "decks" && state.draft) && !(route === "stats" && state.statsTab === "decks")) render();
     }
   }
@@ -1819,7 +1848,7 @@ function storeDraft(profile, draft, section, game = draft?.game) {
   remember(location, draft ? {
     type: draft.type, record: draft.record, seed: draft.seed, section, key: draft.key, excluded: draft.excluded,
     chooseSeed: draft.chooseSeed, source: draft.source, showIncluded: draft.showIncluded, budget: draft.budget,
-    game, gameStatus: draft.gameStatus, mobileTab: draft.mobileTab, multi: draft.multi,
+    game, gameStatus: draft.gameStatus, mobileTab: draft.mobileTab, multi: draft.multi, undo: draft.undo,
     search: { ...draft.search, result: null },
   } : null);
 }
@@ -1834,7 +1863,7 @@ function startDraft(kind, entry, seed = null, resume = null, excluded = null) {
     type: kind, record: { ...base, ...(entry ? structuredClone(entry) : {}) }, seed,
     search: { ...CardSearch.stateFor(), ...resume?.search },
     key: resume?.key || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
-    excluded: resume?.excluded || excluded, saving: false, selected: new Set(), undo: null,
+    excluded: resume?.excluded || excluded, saving: false, selected: new Set(), undo: resume?.undo || null,
     chooseSeed: resume?.chooseSeed ?? (kind === "decks" && !entry && !seed),
     source: resume?.source || (seed ? "related" : "search"), showIncluded: resume?.showIncluded || false,
     game: resume?.game, gameStatus: resume?.gameStatus,
@@ -2586,6 +2615,14 @@ const actions = {
     return hydrate();
   },
   card: ({ id }, trigger) => openCard(Number(id), trigger),
+  "deck-ai-open": (_, trigger) => DeckAI.open(trigger),
+  "deck-ai-restore": () => DeckAI.restoreDraft(),
+  "deck-ai-card": ({ id }) => {
+    const viewer = $("card-viewer");
+    if (!viewer.open) return;
+    viewer.addEventListener("close", () => DeckAI.open(document.activeElement, Number(id)), { once: true });
+    CardViewer.close();
+  },
   "close-dialog": closeDialog,
   "inspect-pack": ({ id }) => {
     if ($("detail").open || $("card-viewer").open) closeDialog();
@@ -2745,6 +2782,7 @@ document.addEventListener("input", event => {
   if (id === "record-name" && state.draft && !event.target.readOnly) {
     state.draft.record.name = value;
     persistDraft();
+    DeckAI.draftChanged();
   }
   if (id === "record-owner" && state.draft?.type === "decks") {
     state.draft.record.owner_name = value;
@@ -2943,8 +2981,10 @@ document.addEventListener("toggle", event => {
     void DuelistGallery.hydrateDeck(event.target);
   }
 }, true);
-window.addEventListener("hashchange", () => {
-  switchPage(location.hash.slice(1), true);
+window.addEventListener("hashchange", event => {
+  const previousHash = new URL(event.oldURL).hash;
+  switchPage(location.hash.slice(1), true, previousHash === "#toth" ? "#home" : previousHash || "#home");
+  DeckAI.enterEditor();
   if (state.route !== "decks" || !state.pendingSeed) return;
   const seed = state.pendingSeed;
   state.pendingSeed = null;
@@ -2979,6 +3019,7 @@ function acceptState(payload) {
   const changed = profileChanged || state.snapshot !== payload.snapshot_id || state.lastEvent !== latest || liveChanged;
   const connectionChanged = state.connection !== payload.status || state.save?.data_stale !== payload.data_stale;
   if (profileChanged) {
+    DeckAI.resetProfile();
     if (state.slotDialog && $("detail").open) {
       $("detail").close();
       showToast(t("slotProfileChanged"));
@@ -3009,6 +3050,8 @@ function acceptState(payload) {
   }
   reloadDiscoveredCatalog();
   state.connection = payload.status;
+  if (!hadProfile && state.profile) DeckAI.persistScratch();
+  if (profileChanged) DeckAI.enterPage();
   state.newCards = payload.new_cards
     ? new Map(Object.entries(payload.new_cards).map(([id, until]) => [Number(id), until])) : null;
   expireNovelty();

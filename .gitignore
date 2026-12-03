@@ -26,6 +26,9 @@ savegame.dat
 *.sqlite3-*
 *.log
 update-source.json
+deck-ai.dpapi
+deck-ai.lock
+.deck-ai-*
 
 # Credenciais e certificados privados
 .env

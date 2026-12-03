@@ -17,7 +17,7 @@ A janela usa o **Microsoft Edge WebView2 Runtime** e o **.NET Framework 4.8**. O
 
 ### Atualizar ou remover
 
-A janela consulta o GitHub ao abrir. Use **Configurações → Atualizações do Companion → Verificar agora** para consultar de novo. Quando houver uma versão disponível, **Baixar e atualizar** baixa e verifica o pacote. A janela fecha e o instalador abre para você confirmar. A mesma tela exibe a versão pública do app, como `v9.10.3`.
+A janela consulta o GitHub ao abrir. Use **Configurações → Atualizações do Companion → Verificar agora** para consultar de novo. Quando houver uma versão disponível, **Baixar e atualizar** baixa e verifica o pacote. A janela fecha e o instalador abre para você confirmar. A mesma tela exibe a versão pública do app, como `v9.11.1`.
 
 Para atualizar manualmente, feche a janela do Companion, execute o novo MSI e confira a pasta detectada antes de clicar em **Atualizar**. O instalador reaproveita a pasta e a escolha do atalho. O jogo pode continuar aberto.
 
@@ -64,6 +64,14 @@ Um baralho jogável usa 40 a 60 cartas na seção principal, até 15 no extra e 
 **Planejar aquisição.** No editor, selecione uma carta faltante e um booster. Ajuste a quantidade para estimar a chance de encontrar pelo menos uma cópia e a chance de completar as cópias desejadas. Para planejar várias faltantes com um orçamento, use **Comparar boosters para o baralho inteiro**.
 
 **Quando o jogo está aberto.** A gravação durante a execução foi implementada para a build Steam 4815132 nas telas de menu compatíveis, incluindo o menu principal e a seleção da campanha. Se houver um duelo em andamento ou o save ainda estiver sendo sincronizado, a operação pode aguardar. No caso de um baralho, o editor consulta a confirmação do slot sem repetir a escrita. Confira o estado antes de enviar outra gravação. O Companion cria backups em `save-backups`, junto ao banco local.
+
+### Toth
+
+1. Em **Configurações → Toth**, escolha o provedor, informe o modelo e conecte sua conta ou chave. **Ollama** usa um modelo já instalado no computador. Para **Entrar com ChatGPT**, prepare o login no Companion e conclua a autorização no navegador do sistema. A disponibilidade depende da elegibilidade da sua conta. As opções de nuvem seguem as cotas e os custos do provedor.
+2. Abra **Toth** no menu lateral ou no montador. Na ficha da carta, use **Montar com Toth**. Escreva seu objetivo ou escolha uma pré-opção e ajuste o texto. Você pode pedir para melhorar a consistência mantendo o Guarda Celta e o Poder do Guardião.
+3. Compare as cartas que entram e saem e escolha o que aplicar. O Companion verifica as cópias em posse, a lista de restrições e a composição resultante. A aplicação atualiza o **rascunho**. Use o fluxo de salvamento do montador para salvar o baralho.
+
+O assistente retoma a mesma conversa no perfil, com o contexto do baralho ativo. Para usar o Toth em tela cheia no celular, ative o acesso ao assistente nas configurações do PC e conecte o celular por **Dispositivos**. As chaves e a configuração do provedor ficam no PC. Em um provedor remoto, somente a pergunta, as decisões de montagem e os recortes necessários do catálogo e da coleção são enviados. [Entrar com ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
 ## Campanha, galeria e partidas
 

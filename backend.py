@@ -26,6 +26,9 @@ from card_images import CardImageCache
 from inventory import project_inventory, recent_card_activity
 from pack_routes import register_pack_routes
 from companion_routes import register_companion_routes
+from deck_ai import register_deck_ai
+from deck_ai_provider_routes import register_deck_ai_provider_routes
+from deck_ai_providers import DeckAIProviders
 from decks import register_deck_routes
 from diagnostics_routes import register_diagnostics
 from duel_tracker import register_duel_tracker
@@ -43,8 +46,8 @@ BASE=Path(__file__).resolve().parent
 INTERVAL=.25
 LIVE_BOOSTER_INTERVAL = 3
 DEFAULT_PORT=8768
-APP_VERSION = '0.7.32'
-APP_DISPLAY_VERSION = 'v9.10.3'
+APP_VERSION = '0.7.34'
+APP_DISPLAY_VERSION = 'v9.11.1'
 LOGGER = logging.getLogger(__name__)
 
 
@@ -349,9 +352,11 @@ class Monitor:
                     'history_count':self.store.count(),'data':live if live is not None else (row['payload'] if row else None),
                     'events':self.store.events(40)}
 
-def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, desktop=False, catalog_ms=None):
+def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, desktop=False, catalog_ms=None,
+               deck_ai_providers=None):
     catalog = catalog if catalog is not None else Catalog()
     access = LocalAccess(port)
+    deck_ai_providers = DeckAIProviders(monitor.store.path.parent) if deck_ai_providers is None else deck_ai_providers
     state_cache = None
     state_revision = None
     try:
@@ -428,6 +433,8 @@ def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, de
                 app.state.duel_tracker.close()
                 thread.join(timeout=2)
                 app.state.card_images.close()
+                if close_providers := getattr(deck_ai_providers, "close", None):
+                    await asyncio.to_thread(close_providers)
                 log_event("info", "app", "session_stopped", "Serviço local encerrado.")
     app=FastAPI(title='Millennium Companion',version=APP_DISPLAY_VERSION,lifespan=lifespan)
     app.state.access = access
@@ -439,6 +446,8 @@ def create_app(monitor, catalog=None, port=DEFAULT_PORT, *, save_source=None, de
     register_diagnostics(app, access, logs)
     register_companion_routes(app, monitor, catalog, access)
     register_deck_routes(app, monitor, catalog)
+    register_deck_ai(app, monitor, catalog, access, deck_ai_providers)
+    register_deck_ai_provider_routes(app, access, deck_ai_providers)
     register_pack_routes(app, monitor, catalog)
     openings = register_booster_routes(app, monitor, catalog, access)
     app.state.booster_fifo = register_booster_fifo(app, monitor, openings)
