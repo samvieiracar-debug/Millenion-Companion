@@ -29,6 +29,12 @@ const DuelistDashboard = (() => {
   };
   const label = key => labels[key][prefs.lang === "en" ? 1 : 0];
 
+  function deckFan(deck) {
+    const ids = featuredCardIds(deck);
+    return '<div class="shelf-fan" aria-hidden="true">' + [0, 1, 2].map(i =>
+      '<span class="shelf-card">' + cardFace(state.cards.get(ids[i]), "small") + '</span>').join("") + '</div>';
+  }
+
   function deckPanel(deck, key, missing, avatar) {
     const name = deck?.name || t(deck ? "unnamed" : "noDeck");
     const shortage = missing == null || !deck ? "" : `<p class="duelist-deck-shortage">${esc(missing
