@@ -237,6 +237,8 @@ class ProgramLogs:
             ("id > ?", after),
         ]
         clauses, values = zip(*((fragment, value) for fragment, value in filters if value is not None))
+        if level is None:
+            clauses += ("NOT (category = 'http' AND event = 'request' AND level = 'debug')",)
         order = "ASC" if after is not None else "DESC"
         query = ("SELECT id, timestamp, level, category, event, message, details FROM program_logs WHERE "
                  + " AND ".join(clauses) + f" ORDER BY id {order} LIMIT ?")

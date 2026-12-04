@@ -69,7 +69,9 @@ def register_diagnostics(app, access, logs):
             repeated = method in ("GET", "HEAD") or route in REPEATED_POSTS
             key = (route, method, client, status)
             current = monotonic()
-            should_sample = not repeated or status >= 500 or current - recent.get(key, float("-inf")) >= 12
+            should_sample = not repeated or status >= 500 or (
+                status >= 400 and current - recent.get(key, float("-inf")) >= 12
+            )
             if should_sample and (not asset or status >= 400):
                 if repeated and status < 500:
                     recent[key] = current

@@ -34,7 +34,7 @@ const DeckAI = (() => {
     deckAiToolProgress: "Progresso e estatísticas|Progress and statistics",
     deckAiToolOpening: "Chance de mão inicial|Opening hand odds",
     deckAiToolHistory: "Consultar histórico e preferências|Read history and preferences",
-    deckAiToolDeckMemory: "Memória dos baralhos|Deck memory",
+    deckAiToolDeckMemory: "Baralhos e memória|Decks and memory",
     deckAiToolProposals: "Propostas para o editor|Deck editor proposals",
     deckAiSavingTools: "Salvando ferramentas desta conversa…|Saving tools for this conversation…",
     deckAiOpenSettings: "Configurações de Toth|Toth settings",

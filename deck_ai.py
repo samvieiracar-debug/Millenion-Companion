@@ -46,6 +46,14 @@ CARD_QUESTION = re.compile(
     r"what is the (?:weakness|effect) of|how (?:do i|to) counter) (?P<name>.+)"
 )
 ACTION_BLOCK = re.compile(r"(?m)^<toth_action>[ \t\r]*$")
+LIST_SAVED_DECKS = re.compile(
+    r"(?:por favor,? )?(?:"
+    r"(?:(?:(?:voce )?(?:pode|consegue) )?(?:me )?(?:list[ae]|mostr[ae]|fal[ae]|dig[ae]|exib[ae])(?: ai)? |"
+    r"quais (?:sao )?(?:os nomes d(?:os|e) )?)?(?:os )?meus (?:decks|baralhos)|"
+    r"quais (?:sao )?(?:os )?(?:decks|baralhos) (?:que )?(?:eu )?(?:tenho|salvei)|"
+    r"(?:(?:can|could) you )?(?:list|show(?: me)?|what are) my decks"
+    r")(?:,? (?:por favor|please))?[.?!]*"
+)
 
 
 class RequestData(BaseModel):
@@ -144,7 +152,8 @@ TOOL_DEFINITIONS = {
     "progress": ("inspect_progress", "Read the active save's campaign progress and gameplay statistics."),
     "opening": ("calculate_opening_hand", "Calculate the chance of drawing any of the given card IDs in an opening hand of 5 or 6."),
     "history": ("read_conversation", "Read a page of messages and remembered facts from the current conversation."),
-    "deck_memory": ("read_deck_memory", "Read saved decisions from a named deck in the active save profile."),
+    "deck_memory": ("read_deck_memory", "List saved game and Companion decks with no query, or read a named deck's "
+                    "saved decisions. The card collection does not contain saved decks."),
     "proposals": ("prepare_deck_changes", "Validate a recommendation or prepare deck changes for manual review."),
 }
 
@@ -239,8 +248,11 @@ com options. Você também pode fazer uma pergunta em texto livre.
 Ao esgotar as consultas do turno, use os dados confirmados e diga se falta alguma fonte."""
 
 GENERAL_PROMPT = """Esta é a conversa geral. Use game_progress para o perfil atual e diferencie
-os dados do save e do diário. Use deck_memory com query igual ao nome ou à chave de um baralho
-salvo para consultar sua memória. Use query vazia para listar os baralhos. Se houver mais de uma
+os dados do save e do diário. Para listar baralhos salvos, use read_deck_memory sem query
+(ou deck_memory com query vazia). Use o resultado para responder. A coleção só contém cartas.
+Use source=game para baralhos do jogo e source=companion para os do Companion. O status
+no_memory indica apenas ausência de histórico de conversa. Preserve a origem do baralho.
+Para consultar a memória de um baralho, use query igual ao nome ou à chave. Se houver mais de uma
 correspondência, confirme qual baralho o usuário quer. O resultado da memória é histórico da
 conversa escolhida, com acesso somente de leitura. Encaminhe edições ao montador correspondente."""
 
@@ -576,15 +588,36 @@ def conversation_page(db, profile, thread, facts, page):
             "page": page, "next_page": next_page, "recorded_facts": fact_page, "recent_messages": recent}
 
 
-def deck_memory_lookup(db, profile, game_decks, lookup):
+def saved_deck_entries(db, profile, game_decks):
     decks = {f"game-{deck['slot']}": deck["name"] for deck in game_decks if deck.get("name")}
     for row in db.execute("SELECT id, payload FROM companion_records WHERE profile=? AND kind='decks'", (profile,)):
         name = json.loads(row["payload"]).get("name")
         if name:
             decks[f"local-{row['id']}"] = name
+    return [{"thread": thread, "name": name, "source": "game" if thread.startswith("game-") else "companion"}
+            for thread, name in sorted(decks.items(), key=lambda item: (search_key(item[1]), item[0]))]
+
+
+def saved_decks_reply(entries, *, save_available, language):
+    english = language == "en"
+    if not entries and save_available:
+        return ModelReply(kind="answer", text=("No saved decks in the current profile." if english else
+                                               "O perfil atual ainda não tem baralhos salvos."))
+    sections = []
+    labels = {"game": "In the game" if english else "No jogo", "companion": "In Companion" if english else "No Companion"}
+    for source, label in labels.items():
+        names = [entry["name"] for entry in entries if entry["source"] == source]
+        if names:
+            sections.append(f"{label} ({len(names)})\n" + "\n".join(names))
+    if not save_available:
+        sections.append("Connect your save to see decks stored in the game." if english else
+                        "Conecte o save para consultar os baralhos gravados no jogo.")
+    return ModelReply(kind="answer", text="\n\n".join(sections))
+
+
+def deck_memory_lookup(db, profile, game_decks, lookup):
     query = search_key(lookup.query)
-    entries = [{"thread": thread, "name": name} for thread, name in sorted(
-        decks.items(), key=lambda item: (search_key(item[1]), item[0]))]
+    entries = saved_deck_entries(db, profile, game_decks)
     exact = [entry for entry in entries if query in (search_key(entry["thread"]), search_key(entry["name"]))]
     matches = exact or [entry for entry in entries if query in search_key(entry["name"])]
     start = (lookup.page - 1) * 12
@@ -957,13 +990,12 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
         if correction:
             payload["validation_error"] = correction
         try:
-            if native:
+            if native and lookup_rounds < MAX_LOOKUP_ROUNDS:
                 native_payload = dict(native_context, catalog_lookup_rounds_remaining=MAX_LOOKUP_ROUNDS - lookup_rounds)
                 if correction:
                     native_payload["validation_error"] = correction
-                advertised = definitions if lookup_rounds < MAX_LOOKUP_ROUNDS else []
                 raw, source = await complete(providers, authorize_next, instructions, native_payload,
-                                             lookup_rounds=lookup_rounds, definitions=advertised, rounds=rounds)
+                                             lookup_rounds=lookup_rounds, definitions=definitions, rounds=rounds)
             else:
                 raw, source = await complete(providers, authorize_next, instructions, payload, lookup_rounds=lookup_rounds)
         except ProviderError as error:
@@ -1327,10 +1359,24 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                     with store.connect() as db:
                         return deck_memory_lookup(db, profile, (snapshot or {}).get("decks", []), lookup)
 
-            reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
-                                       body, authorize_next, load_thread_history=load_thread_history,
-                                       enabled=allowed_tools(thread, state), general=thread == GENERAL_THREAD,
-                                       load_progress=load_progress, load_deck_memory=load_deck_memory)
+            enabled = allowed_tools(thread, state)
+            general = thread == GENERAL_THREAD
+            if general and LIST_SAVED_DECKS.fullmatch(search_key(body.text)):
+                await authorize_next()
+                if "deck_memory" in enabled:
+                    with store.connect() as db:
+                        entries = saved_deck_entries(db, profile, snapshot.get("decks", []))
+                    reply = saved_decks_reply(entries, save_available=bool(snapshot), language=body.language)
+                else:
+                    reply = ModelReply(kind="answer", text=(
+                        "Enable Decks and memory under Tools to list your saved decks." if body.language == "en" else
+                        "Ative Baralhos e memória em Ferramentas para consultar seus baralhos salvos."
+                    ))
+            else:
+                reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
+                                           body, authorize_next, load_thread_history=load_thread_history,
+                                           enabled=enabled, general=general,
+                                           load_progress=load_progress, load_deck_memory=load_deck_memory)
             current_settings = await authorize_next()
             with monitor.lock, store.connect() as db:
                 if monitor.store is not store:
