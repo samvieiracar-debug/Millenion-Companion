@@ -7,11 +7,11 @@ VSVersionInfo(
     StringFileInfo([
       StringTable('041604B0', [
         StringStruct('FileDescription', 'Serviço local do Millennium Companion'),
-        StringStruct('FileVersion', '0.7.38'),
+        StringStruct('FileVersion', '0.7.39'),
         StringStruct('InternalName', 'MillenniumServer'),
         StringStruct('OriginalFilename', 'MillenniumServer.exe'),
         StringStruct('ProductName', 'Millennium Companion'),
-        StringStruct('ProductVersion', '0.7.38')
+        StringStruct('ProductVersion', '0.7.39')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1046, 1200])])
