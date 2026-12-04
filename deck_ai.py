@@ -35,6 +35,7 @@ SECTION_LABELS = {"main": "Main Deck", "extra": "Extra Deck", "side": "Side Deck
 RECENT_MESSAGES = 24
 MEMORY_PAGE_SIZE = 8
 CATALOG_PAGE_SIZE = 18
+SAVED_DECK_PAGE_SIZE = 12
 MAX_LOOKUP_ROUNDS = 3
 GENERAL_TOOLS = ("catalog", "collection", "progress", "history", "deck_memory")
 DECK_TOOLS = ("catalog", "collection", "progress", "opening", "history", "proposals")
@@ -46,14 +47,6 @@ CARD_QUESTION = re.compile(
     r"what is the (?:weakness|effect) of|how (?:do i|to) counter) (?P<name>.+)"
 )
 ACTION_BLOCK = re.compile(r"(?m)^<toth_action>[ \t\r]*$")
-LIST_SAVED_DECKS = re.compile(
-    r"(?:por favor,? )?(?:"
-    r"(?:(?:(?:voce )?(?:pode|consegue) )?(?:me )?(?:list[ae]|mostr[ae]|fal[ae]|dig[ae]|exib[ae])(?: ai)? |"
-    r"quais (?:sao )?(?:os nomes d(?:os|e) )?)?(?:os )?meus (?:decks|baralhos)|"
-    r"quais (?:sao )?(?:os )?(?:decks|baralhos) (?:que )?(?:eu )?(?:tenho|salvei)|"
-    r"(?:(?:can|could) you )?(?:list|show(?: me)?|what are) my decks"
-    r")(?:,? (?:por favor|please))?[.?!]*"
-)
 
 
 class RequestData(BaseModel):
@@ -105,7 +98,7 @@ class ToolPermissionsInput(RequestData):
 
 class CatalogLookup(RequestData):
     mode: Literal["id", "name", "effect", "passcode", "archetype", "function", "related", "pool", "opening",
-                  "deck_memory", "conversation_history", "progress"]
+                  "saved_decks", "deck_memory", "conversation_history", "progress"]
     query: str = Field(default="", max_length=120)
     ids: list[CardId] = Field(default_factory=list, max_length=20)
     section: Literal["any", "main", "extra"] = "any"
@@ -152,8 +145,8 @@ TOOL_DEFINITIONS = {
     "progress": ("inspect_progress", "Read the active save's campaign progress and gameplay statistics."),
     "opening": ("calculate_opening_hand", "Calculate the chance of drawing any of the given card IDs in an opening hand of 5 or 6."),
     "history": ("read_conversation", "Read a page of messages and remembered facts from the current conversation."),
-    "deck_memory": ("read_deck_memory", "List saved game and Companion decks with no query, or read a named deck's "
-                    "saved decisions. The card collection does not contain saved decks."),
+    "deck_memory": ("read_deck_memory", "Read saved conversation decisions from a specific deck. Use only for its "
+                    "past plans or preferences. For a list of saved decks, use list_saved_decks."),
     "proposals": ("prepare_deck_changes", "Validate a recommendation or prepare deck changes for manual review."),
 }
 
@@ -184,9 +177,16 @@ def native_tool_definitions(enabled):
             fields = {"kind": {"type": "string", "enum": ["recommendation", "proposal"]},
                       "changes": {"type": "array", "items": ModelChange.model_json_schema()}}
             required = ["kind", "changes"]
+        elif key == "deck_memory":
+            listed.append({"name": "list_saved_decks", "description": "List the user's saved decks with name and origin "
+                           "(game or Companion). Use when asked which decks the user has saved. If next_page is null, "
+                           "the list is complete. Answer from that list without reading separate deck memories.",
+                           "parameters": {"type": "object", "properties": {"page": properties["page"]},
+                                          "required": [], "additionalProperties": False}})
+            fields = {"page": properties["page"], "query": {**properties["query"], "minLength": 1}}
+            required = ["query"]
         else:
-            fields = ({"page": properties["page"], "query": properties["query"]} if key == "deck_memory" else
-                      {"page": properties["page"]} if key == "history" else {})
+            fields = {"page": properties["page"]} if key == "history" else {}
         listed.append({"name": name, "description": description, "parameters": {
             "type": "object", "properties": fields, "required": required, "additionalProperties": False,
         }})
@@ -194,8 +194,8 @@ def native_tool_definitions(enabled):
 
 
 def lookup_permission(lookup):
-    feature = {"opening": "opening", "deck_memory": "deck_memory", "conversation_history": "history",
-               "progress": "progress"}.get(lookup.mode)
+    feature = {"opening": "opening", "saved_decks": "deck_memory", "deck_memory": "deck_memory",
+               "conversation_history": "history", "progress": "progress"}.get(lookup.mode)
     return feature or ("collection" if lookup.owned_only or lookup.addable_only else "catalog")
 
 
@@ -248,8 +248,9 @@ com options. Você também pode fazer uma pergunta em texto livre.
 Ao esgotar as consultas do turno, use os dados confirmados e diga se falta alguma fonte."""
 
 GENERAL_PROMPT = """Esta é a conversa geral. Use game_progress para o perfil atual e diferencie
-os dados do save e do diário. Para listar baralhos salvos, use read_deck_memory sem query
-(ou deck_memory com query vazia). Use o resultado para responder. A coleção só contém cartas.
+os dados do save e do diário. Para listar baralhos salvos, use list_saved_decks
+(ou mode=saved_decks no bloco de ação textual). Se next_page for nulo, responda a partir da lista.
+A coleção só contém cartas. Só leia a memória de um baralho quando as decisões anteriores forem relevantes.
 Use source=game para baralhos do jogo e source=companion para os do Companion. O status
 no_memory indica apenas ausência de histórico de conversa. Preserve a origem do baralho.
 Para consultar a memória de um baralho, use query igual ao nome ou à chave. Se houver mais de uma
@@ -598,21 +599,11 @@ def saved_deck_entries(db, profile, game_decks):
             for thread, name in sorted(decks.items(), key=lambda item: (search_key(item[1]), item[0]))]
 
 
-def saved_decks_reply(entries, *, save_available, language):
-    english = language == "en"
-    if not entries and save_available:
-        return ModelReply(kind="answer", text=("No saved decks in the current profile." if english else
-                                               "O perfil atual ainda não tem baralhos salvos."))
-    sections = []
-    labels = {"game": "In the game" if english else "No jogo", "companion": "In Companion" if english else "No Companion"}
-    for source, label in labels.items():
-        names = [entry["name"] for entry in entries if entry["source"] == source]
-        if names:
-            sections.append(f"{label} ({len(names)})\n" + "\n".join(names))
-    if not save_available:
-        sections.append("Connect your save to see decks stored in the game." if english else
-                        "Conecte o save para consultar os baralhos gravados no jogo.")
-    return ModelReply(kind="answer", text="\n\n".join(sections))
+def saved_deck_page(entries, page):
+    start = (page - 1) * SAVED_DECK_PAGE_SIZE
+    end = start + SAVED_DECK_PAGE_SIZE
+    return {"total": len(entries), "decks": entries[start:end], "page": page,
+            "next_page": page + 1 if len(entries) > end else None}
 
 
 def deck_memory_lookup(db, profile, game_decks, lookup):
@@ -620,10 +611,8 @@ def deck_memory_lookup(db, profile, game_decks, lookup):
     entries = saved_deck_entries(db, profile, game_decks)
     exact = [entry for entry in entries if query in (search_key(entry["thread"]), search_key(entry["name"]))]
     matches = exact or [entry for entry in entries if query in search_key(entry["name"])]
-    start = (lookup.page - 1) * 12
     result = {"status": "list" if not query else "no_match" if not matches else "choose_deck",
-              "total": len(matches), "decks": matches[start:start + 12], "page": lookup.page,
-              "next_page": lookup.page + 1 if len(matches) > start + 12 else None}
+              **saved_deck_page(matches, lookup.page)}
     if not query or len(matches) != 1:
         return result
     selected = matches[0]
@@ -766,7 +755,7 @@ def validate_model_reply(value, resolve_id):
             if not isinstance(lookup, dict):
                 continue
             mode = lookup.get("mode")
-            if mode in ("name", "effect", "passcode", "archetype", "function", "pool", "deck_memory",
+            if mode in ("name", "effect", "passcode", "archetype", "function", "pool", "saved_decks", "deck_memory",
                         "conversation_history", "progress"):
                 lookup["ids"] = []
                 continue
@@ -891,7 +880,7 @@ def requested_card(text, catalog_index, cards, inventory, deck_counts):
 
 
 async def request_plan(providers, state, recent, older, catalog, catalog_index, inventory, body, authorize_next,
-                       *, enabled, general, load_progress, load_thread_history, load_deck_memory=None):
+                       *, enabled, general, load_progress, load_thread_history, load_deck_memory=None, load_saved_decks=None):
     cards = catalog.cards
     model_inventory = inventory if "collection" in enabled else {
         **inventory, "owned": {}, "distinct": None, "copies": None, "inventory_status": "unavailable",
@@ -948,7 +937,9 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
         if lookup_permission(lookup) not in enabled:
             raise DeckPlanError("tool_disabled", "Esta ferramenta está desativada nesta conversa.")
         result = {"query": lookup.model_dump()}
-        if lookup.mode == "deck_memory":
+        if lookup.mode == "saved_decks":
+            result["saved_decks"] = load_saved_decks(lookup.page)
+        elif lookup.mode == "deck_memory":
             result["deck_memory"] = load_deck_memory(lookup)
         elif lookup.mode == "conversation_history":
             result["conversation_history"] = load_thread_history(lookup)
@@ -974,6 +965,8 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
 
     definitions = native_tool_definitions(enabled)
     tool_by_name = {name: key for key, (name, _) in TOOL_DEFINITIONS.items() if key in enabled}
+    if "deck_memory" in enabled:
+        tool_by_name["list_saved_decks"] = "deck_memory"
     definition_by_name = {item["name"]: item for item in definitions}
     native = bool(definitions and getattr(providers, "complete_with_tools", None))
     native_context = {key: value for key, value in context.items() if key != "game_progress"}
@@ -1023,8 +1016,9 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                         pending_proposal = None
                     try:
                         args = json.loads(call.arguments) if isinstance(call.arguments, str) else dict(call.arguments)
-                        fields = definition_by_name[call.name]["parameters"]["properties"]
-                        if not isinstance(args, dict) or args.keys() - fields.keys():
+                        parameters = definition_by_name[call.name]["parameters"]
+                        if (not isinstance(args, dict) or args.keys() - parameters["properties"].keys()
+                                or set(parameters["required"]) - args.keys()):
                             raise DeckPlanError("invalid_tool_arguments", "Argumentos fora do esquema da função.")
                         key = tool_by_name[call.name]
                         if key == "proposals":
@@ -1037,16 +1031,21 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                         else:
                             if key == "collection":
                                 args["owned_only"] = True
+                            elif call.name == "list_saved_decks":
+                                args["mode"] = "saved_decks"
                             elif key not in ("catalog", "collection"):
                                 args["mode"] = {"history": "conversation_history"}.get(key, key)
                             lookup = validate_model_reply({"kind": "lookup", "searches": [args]}, resolve_id).searches[0]
                             if key in ("catalog", "collection") and lookup.mode not in SEARCH_MODES:
                                 raise DeckPlanError("invalid_tool_arguments", "Modo inválido para esta busca.")
+                            if lookup.mode == "deck_memory" and not lookup.query.strip():
+                                raise DeckPlanError("invalid_tool_arguments", "Informe um baralho ou use list_saved_decks.")
                             result = dict(execute_lookup(lookup))
                             if "card_ids" in result:
                                 result["cards"] = [found[card_id] for card_id in result["card_ids"]]
                         log_event("debug", "deck_ai", "tool_called", "O Toth executou uma ferramenta do Companion.",
-                                  source=source, operation=key, count=lookup_rounds)
+                                  source=source, operation="saved_decks" if call.name == "list_saved_decks" else key,
+                                  count=lookup_rounds)
                     except (ValueError, TypeError) as error:
                         result = {"error": str(error) if isinstance(error, DeckPlanError) else
                                   "Confira os argumentos no esquema da ferramenta."}
@@ -1354,29 +1353,23 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                 return game_progress(snapshot, catalog, visible_inventory, connection, journal)
 
             load_deck_memory = None
+            load_saved_decks = None
             if thread == GENERAL_THREAD:
                 def load_deck_memory(lookup):
                     with store.connect() as db:
                         return deck_memory_lookup(db, profile, (snapshot or {}).get("decks", []), lookup)
 
+                def load_saved_decks(page):
+                    with store.connect() as db:
+                        entries = saved_deck_entries(db, profile, (snapshot or {}).get("decks", []))
+                    return {**saved_deck_page(entries, page), "save_available": bool(snapshot)}
+
             enabled = allowed_tools(thread, state)
             general = thread == GENERAL_THREAD
-            if general and LIST_SAVED_DECKS.fullmatch(search_key(body.text)):
-                await authorize_next()
-                if "deck_memory" in enabled:
-                    with store.connect() as db:
-                        entries = saved_deck_entries(db, profile, snapshot.get("decks", []))
-                    reply = saved_decks_reply(entries, save_available=bool(snapshot), language=body.language)
-                else:
-                    reply = ModelReply(kind="answer", text=(
-                        "Enable Decks and memory under Tools to list your saved decks." if body.language == "en" else
-                        "Ative Baralhos e memória em Ferramentas para consultar seus baralhos salvos."
-                    ))
-            else:
-                reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
-                                           body, authorize_next, load_thread_history=load_thread_history,
-                                           enabled=enabled, general=general,
-                                           load_progress=load_progress, load_deck_memory=load_deck_memory)
+            reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
+                                       body, authorize_next, load_thread_history=load_thread_history,
+                                       enabled=enabled, general=general, load_progress=load_progress,
+                                       load_deck_memory=load_deck_memory, load_saved_decks=load_saved_decks)
             current_settings = await authorize_next()
             with monitor.lock, store.connect() as db:
                 if monitor.store is not store:
