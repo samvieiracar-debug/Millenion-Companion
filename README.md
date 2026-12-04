@@ -33,9 +33,9 @@ Abra **Toth** no menu lateral para consultar o jogo, sua coleção e suas estat�
 2. Abra um baralho e mande um pedido como *“Sugira uma carta da minha coleção para proteger o Guarda Celta Retreinado.”* Para mudar a lista, peça uma proposta e selecione as trocas que quer levar ao editor.
 3. Confira o resultado no rascunho. O Companion verifica as cópias disponíveis e as restrições do jogo. Para guardar as mudanças, use **Salvar** no montador.
 
-O Toth começa pela conclusão, apresenta passos ou justificativas quando ajudam e indica as limitações dos dados. As fontes de fatos são o jogo oficial e os dados verificados pelo Companion.
+O Toth responde em texto livre. Ele consulta cartas, regras e dados do Companion com ferramentas de leitura. Cada página consultada mantém os registros completos. Propostas de edição passam pela validação do Companion e são apresentadas para você escolher.
 
-As conversas ficam no Companion. O consultor geral guarda seu próprio histórico e o montador retoma as decisões do deck aberto. Em um provedor de nuvem, o Companion envia o pedido e os recortes necessários da conversa, do baralho e das cartas consultadas. Para usar o Toth em tela cheia no celular, autorize os dispositivos pareados nas configurações do PC.
+As conversas ficam no Companion. O consultor geral guarda seu próprio histórico e o montador retoma as decisões do deck aberto. Em um provedor de nuvem, o Companion envia o pedido, o contexto recente e os registros consultados para aquela resposta. Para usar o Toth em tela cheia no celular, autorize os dispositivos pareados nas configurações do PC.
 
 [Configuração e uso do Toth](docs/GUIA.md#toth) · [Parear o celular](docs/GUIA.md#celular-e-rede-local)
 

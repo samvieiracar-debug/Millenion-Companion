@@ -464,12 +464,14 @@ def _responses(token, model, messages, schema, *, stream):
     instructions, history = _instructions(messages)
     payload = {
         "model": model, "input": history, "store": False, "stream": stream,
-        "text": {"format": {"type": "json_schema", "name": "deck_studio", "strict": True, "schema": schema}},
     }
+    if schema is not None:
+        payload["text"] = {"format": {"type": "json_schema", "name": "deck_studio", "strict": True, "schema": schema}}
     if instructions:
         payload["instructions"] = instructions
     if not stream:
-        payload["max_output_tokens"] = 8192
+        if schema is not None:
+            payload["max_output_tokens"] = 8192
         if model == PROVIDERS["openai"][1]:
             payload["reasoning"] = {"effort": "low"}
     url = f"{OPENAI_API}/responses"
@@ -477,7 +479,7 @@ def _responses(token, model, messages, schema, *, stream):
     try:
         result = _request(url, body=payload, headers=headers, mode="sse" if stream else "json", timeout=90)
     except (_HTTPFailure, _StreamFormatRejected) as error:
-        if not stream or isinstance(error, _HTTPFailure) and not error.format_rejected:
+        if schema is None or not stream or isinstance(error, _HTTPFailure) and not error.format_rejected:
             raise
         log_event("info", "deck_ai", "provider_format_fallback", "O Toth tentou o formato JSON por instrução.",
                   source="chatgpt", code=error.code, status=getattr(error, "status", None))
@@ -500,8 +502,9 @@ def _complete_other(provider, token, model, messages, schema):
         instructions, history = _instructions(messages)
         payload = {
             "model": model, "messages": history, "max_tokens": 8192,
-            "output_config": {"format": {"type": "json_schema", "schema": schema}},
         }
+        if schema is not None:
+            payload["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if instructions:
             payload["system"] = instructions
         result = _request("https://api.anthropic.com/v1/messages", body=payload, timeout=90,
@@ -510,15 +513,16 @@ def _complete_other(provider, token, model, messages, schema):
             raise ProviderError("incomplete_response", "O Claude não concluiu a resposta.")
         return _text("".join(block["text"] for block in result["content"] if block.get("type") == "text"))
     payload = {"model": model, "messages": messages, "stream": False}
-    if provider == "gemini":
+    if provider == "gemini" and schema is not None:
         payload["response_format"] = {
             "type": "json_schema", "json_schema": {"name": "deck_studio", "strict": True, "schema": schema},
         }
-    else:
-        instructions, history = _instructions(messages)
-        payload["messages"] = [{"role": "system", "content": _json_instructions(instructions, schema)}, *history]
-        payload["response_format"] = {"type": "json_object"}
-        payload["max_tokens"] = 8192
+    if provider == "nvidia":
+        if schema is not None:
+            instructions, history = _instructions(messages)
+            payload["messages"] = [{"role": "system", "content": _json_instructions(instructions, schema)}, *history]
+            payload["response_format"] = {"type": "json_object"}
+            payload["max_tokens"] = 8192
         if model == PROVIDERS["nvidia"][1]:
             payload["temperature"] = 0
             payload["chat_template_kwargs"] = {"enable_thinking": False}
@@ -526,7 +530,7 @@ def _complete_other(provider, token, model, messages, schema):
     try:
         result = _request(url, body=payload, headers=headers, timeout=90)
     except _HTTPFailure as error:
-        if provider != "nvidia" or not error.format_rejected:
+        if schema is None or provider != "nvidia" or not error.format_rejected:
             raise
         log_event("info", "deck_ai", "provider_format_fallback", "O Toth usou as instruções JSON do modelo.",
                   source="nvidia", code=error.code, status=error.status)
@@ -543,9 +547,13 @@ def _ollama(model, messages, schema):
     local_model_required = ProviderError("ollama_local_model_required", "Selecione um modelo instalado localmente no Ollama.")
     if model.lower().endswith((":cloud", "-cloud")):
         raise local_model_required
-    payload = {"model": model, "messages": messages, "stream": False, "format": schema}
+    payload = {"model": model, "messages": messages, "stream": False}
+    if schema is not None:
+        payload["format"] = schema
     if model == PROVIDERS["ollama"][1]:
-        payload["options"] = {"num_ctx": 32768, "num_predict": 8192}
+        payload["options"] = {"num_ctx": 32768}
+        if schema is not None:
+            payload["options"]["num_predict"] = 8192
         payload["think"] = False
     try:
         info = _request(f"{origin}/api/show", body={"model": model})
@@ -879,11 +887,11 @@ class DeckAIProviders:
                         self._sign_in_error = error
         return self.settings()
 
-    async def complete(self, messages: list[dict], response_schema: dict) -> str:
+    async def complete(self, messages: list[dict], response_schema: dict | None = None) -> str:
         result, _, _ = await asyncio.to_thread(self._complete, messages, response_schema)
         return result
 
-    def _complete(self, messages: list[dict], schema: dict, patch: dict | None = None):
+    def _complete(self, messages: list[dict], schema: dict | None, patch: dict | None = None):
         with self._lock:
             state = self._read()
             if patch is not None:
@@ -892,7 +900,7 @@ class DeckAIProviders:
             model = self._model(state, provider)
             account_id = state.get("active_account")
             key = state["keys"].get(provider)
-        if provider in ("chatgpt", "openai", "ollama", "anthropic", "gemini"):
+        if schema is not None and provider in ("chatgpt", "openai", "ollama", "anthropic", "gemini"):
             schema = _portable_schema(schema)
         try:
             if provider == "chatgpt":
@@ -914,7 +922,7 @@ class DeckAIProviders:
                 result = _complete_other(provider, key, model, messages, schema)
         except (IndexError, KeyError, TypeError, AttributeError):
             raise _bad_result() from None
-        return _json_completion(result), provider, model
+        return (_json_completion(result) if schema is not None else _text(result)), provider, model
 
     async def test(self, patch: dict | None = None) -> dict:
         schema = {
