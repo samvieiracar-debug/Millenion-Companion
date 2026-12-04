@@ -133,7 +133,7 @@ class DeckThreads:
     def reset_conversation(db, profile, thread, state):
         db.execute("DELETE FROM toth_messages WHERE profile=? AND thread=?", (profile, thread))
         db.execute("DELETE FROM toth_turns WHERE profile=? AND thread=?", (profile, thread))
-        return DeckThreads.write(db, profile, thread, {**state, "proposal": None, "facts": []})
+        return DeckThreads.write(db, profile, thread, {**state, "proposal": None, "facts": [], "draft_goal": None})
 
     @staticmethod
     def move(db, profile, source, target):

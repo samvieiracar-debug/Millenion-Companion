@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from catalog_search import CatalogQuery, CatalogSearch, search_key
 from deck_ai_providers import PROVIDERS, ProviderError, ToolReply
 from deck_ai_threads import DeckThreads, GENERAL_THREAD, encode
-from decks import CardId, DeckComposition, SECTIONS, deck_cards, validate_deck
+from decks import CardId, DeckComposition, SECTIONS, deck_cards, suggest_cards, validate_deck
 from inventory import project_inventory
 from local_access import COOKIE
 from program_logs import log_event
@@ -47,9 +47,11 @@ CARD_QUESTION = re.compile(
     r"what is the (?:weakness|effect) of|how (?:do i|to) counter) (?P<name>.+)"
 )
 ACTION_BLOCK = re.compile(r"(?m)^<toth_action>[ \t\r]*$")
+CARD_ID_CITATION = re.compile(r"(\(ID\s+|-\s*ID\s+)(\d+)\b", re.IGNORECASE)
 DRAFT_REQUEST = re.compile(r"^(?:por favor,? )?(?:mont[ae]|cri[ae]|prepar[ae]|fac[ae]|build|create)\b"
                            r"[^.!?\n]*\b(?:deck|baralho|rascunho|draft)\b")
 DRAFT_THEME = re.compile(r"\b(?:deck|baralho|rascunho|draft) (?:de|do|da|com|of|with) (?P<theme>[^.!?\n]+)")
+DRAFT_CONFIRMATION = re.compile(r"(?:sim|yes|confirmo|pode|pode montar|pode preparar|isso|isso mesmo|certo|ok)[.!?]*")
 
 
 class RequestData(BaseModel):
@@ -214,6 +216,7 @@ def lookup_permission(lookup):
 
 
 ANSWER_STYLE = """Fale como Toth, um orientador de duelo formal e direto. Trate o duelista por você.
+Evite se reapresentar em cada mensagem.
 Quando a pergunta estiver clara, responda na primeira frase. Dê o detalhe necessário
 para o usuário agir. Aprofunde quando ele pedir ou quando um detalhe mudar a decisão.
 
@@ -302,6 +305,7 @@ as cartas já no editor. Se as operações ainda não somarem 40, indique IDs de
 em main_fill, em ordem de preferência. O editor usará apenas as cópias permitidas desses IDs até
 chegar a 40. Para rascunho parcial permitido, inclua o núcleo jogável disponível e use main_fill=[].
 Se faltar uma carta essencial, explique no texto. Se colocar uma carta no rascunho, inclua sua operação.
+Com uma carta-base confirmada, prepare as mudanças. O editor mostra a revisão ao duelista.
 Use kind=ask e changes=[] se não houver uma proposta segura. Não inclua nomes inventados nem peça
 para o duelista repetir dados de posse fornecidos. Devolva os dados JSON, sem repetir o esquema.
 Exemplo de estrutura quando falta informação: {"kind":"ask","text":"Qual carta deve ser a base?","changes":[],"main_fill":[]}."""
@@ -547,10 +551,71 @@ def card_name_key(value):
     return " ".join(re.sub(r"[^\w\s]", " ", search_key(value)).split())
 
 
+def draft_card_match(value, cards):
+    query = card_name_key(value)
+    if not query:
+        return None
+    names = [(card["id"], card_name_key(card["name"])) for card in cards.values()]
+    for candidate in (query, re.sub(r"^(?:o|a|the) ", "", query)):
+        exact = [card_id for card_id, name in names if name == candidate]
+        prefix = [card_id for card_id, name in names if len(candidate) >= 6 and name.startswith(candidate)]
+        choices = exact or prefix
+        if len(choices) == 1:
+            return choices[0]
+    return None
+
+
+def active_draft_goal(body, state, recent, cards, *, general, catalogue_enabled):
+    if general or state["deck"] is None:
+        return None
+    requested = search_key(body.text)
+    if DRAFT_REQUEST.match(requested):
+        theme = DRAFT_THEME.search(requested)
+        previous = state.get("draft_goal") or {}
+        if theme is None and not previous.get("theme"):
+            theme = next((match for item in reversed(recent) if item.get("role") == "user"
+                          and DRAFT_REQUEST.match(search_key(item["text"]))
+                          and (match := DRAFT_THEME.search(search_key(item["text"])))), None)
+        return {"request": body.text, "theme": theme["theme"][:120] if theme else previous.get("theme", ""),
+                "anchor": None if theme else previous.get("anchor"),
+                "allow_partial": body.allow_partial or bool(re.search(r"\b(?:rascunho|draft)\b", requested))}
+    previous = state.get("draft_goal")
+    if previous is None and state["proposal"] is None:
+        earlier = [item["text"] for item in recent if item.get("role") == "user"][-3:]
+        for old in reversed(earlier):
+            match = DRAFT_THEME.search(search_key(old))
+            if DRAFT_REQUEST.match(search_key(old)) and match:
+                previous = {"request": old, "theme": match["theme"][:120], "anchor": None, "allow_partial": False}
+                break
+            if not (DRAFT_CONFIRMATION.fullmatch(search_key(old)) or
+                    (catalogue_enabled and len(old) <= 120 and draft_card_match(old, cards))):
+                break
+    if previous is None:
+        return None
+    if DRAFT_CONFIRMATION.fullmatch(requested):
+        return previous
+    if catalogue_enabled and len(body.text) <= 120:
+        anchor = draft_card_match(body.text, cards)
+        if anchor is not None:
+            return {**previous, "theme": cards[anchor]["name"], "anchor": anchor}
+    return None
+
+
 def effect_references(card, cards):
     effect = f" {card_name_key(card.get('description', ''))} "
     return [card_id for card_id in card.get("related", ()) if card_id in cards
             and f" {card_name_key(cards[card_id]['name'])} " in effect]
+
+
+def required_draft_cards(card, cards):
+    required = set()
+    for sentence in re.split(r"(?<=[.!?])\s+", card.get("description", "")):
+        text = search_key(sentence)
+        exact_summon = "deve ser invocado" in text and " com " in text and " ou " not in text
+        all_in_grave = "a nao ser que todos esses" in text and "cemiterio" in text
+        if exact_summon or all_in_grave:
+            required.update(effect_references({**card, "description": sentence}, cards))
+    return sorted(required)
 
 
 def run_lookup(lookup, index, cards, inventory, deck_counts):
@@ -857,22 +922,23 @@ def verify_card_references(reply, verified, cards, resolve_id):
     combined = "\n".join(fields)
     markers = re.findall(r"\[card:(\d+)\]", combined)
     references = set(reply.card_refs)
-    citations = list(re.finditer(r"(?:\(ID\s+|-\s*ID\s+)(\d+)\b", combined, re.IGNORECASE))
-    ids = {resolve_id(int(card_id)) for card_id in [*markers, *(m[1] for m in citations)]}
+    citations = list(CARD_ID_CITATION.finditer(combined))
+    ids = {resolve_id(int(card_id)) for card_id in [*markers, *(m[2] for m in citations)]}
     if not (ids | references) <= verified:
         raise DeckPlanError("unverified_reference",
                             "Consulte o catálogo para confirmar as referências estruturadas da carta.")
     for citation in citations:
-        card = cards[resolve_id(int(citation[1]))]
+        card = cards[resolve_id(int(citation[2]))]
         preceding = combined[:citation.start()].rstrip(" \t*_`")
-        if not search_key(preceding).endswith(search_key(card["name"])):
+        if not f" {card_name_key(preceding)}".endswith(f" {card_name_key(card['name'])}"):
             raise DeckPlanError("unverified_reference", "Use o nome oficial associado ao ID confirmado no catálogo.")
 
     def card_name(match):
         card_id = resolve_id(int(match[1]))
         return cards[card_id]["name"] if card_id in verified else match[0]
 
-    rendered = [re.sub(r"\[card:(\d+)\]", card_name, field) for field in fields]
+    rendered = [CARD_ID_CITATION.sub(lambda match: match[1] + str(resolve_id(int(match[2]))),
+                                    re.sub(r"\[card:(\d+)\]", card_name, field)) for field in fields]
     reply.text = rendered[0]
     reply.bullets = rendered[1:-1]
     reply.caveat = rendered[-1]
@@ -887,10 +953,12 @@ def plain_toth_text(value, language):
     pt = language == "pt"
     labels = {"search_collection": "coleção" if pt else "collection",
               "owned_only": "coleção" if pt else "collection",
+              "owned_distinct": "cartas distintas" if pt else "distinct cards",
               "addable_only": "cópias disponíveis" if pt else "available copies",
               "search_cards": "catálogo" if pt else "catalogue",
               "prepare_deck_changes": "proposta do editor" if pt else "deck proposal",
               "list_saved_decks": "lista de baralhos" if pt else "saved deck list",
+              "related_ids": "cartas relacionadas" if pt else "related cards",
               "read_deck_memory": "memória do baralho" if pt else "deck memory"}
     if pt:
         value = re.sub(r"\bseu (?=(?:owned_only|search_collection)\b)", "sua ", value, flags=re.IGNORECASE)
@@ -987,7 +1055,8 @@ def requested_card(text, catalog_index, cards, inventory, deck_counts):
 
 
 async def request_plan(providers, state, recent, older, catalog, catalog_index, inventory, body, authorize_next,
-                       *, enabled, general, load_progress, load_thread_history, load_deck_memory=None, load_saved_decks=None):
+                       *, enabled, general, draft_goal=None, load_progress, load_thread_history,
+                       load_deck_memory=None, load_saved_decks=None):
     cards = catalog.cards
     model_inventory = inventory if "collection" in enabled else {
         **inventory, "owned": {}, "distinct": None, "copies": None, "inventory_status": "unavailable",
@@ -1025,7 +1094,7 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
     instructions = "\n\n".join((SYSTEM_PROMPT, GENERAL_PROMPT if general else DECK_PROMPT, ANSWER_STYLE))
     native_instructions = instructions + "\n\n" + NATIVE_ACTION_PROMPT
     text_instructions = instructions + "\n\n" + TEXT_ACTION_PROMPT + "\n\n" + encode(ACTION_SCHEMA)
-    editor_request = not general and state["deck"] is not None and bool(DRAFT_REQUEST.match(search_key(body.text)))
+    editor_request = draft_goal is not None
     if editor_request and "proposals" not in enabled:
         return ModelReply(kind="answer", text=("Enable Editor proposals under Tools so I can prepare the draft."
                                                if body.language == "en" else
@@ -1104,20 +1173,20 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
 
     draft_anchor = None
     if editor_request and "catalog" in enabled and cards:
-        theme = next((match["theme"] for text in [body.text, *(item["text"] for item in reversed(recent)
-                                  if item.get("role") == "user")]
-                      if (match := DRAFT_THEME.search(search_key(text)))), "")[:120]
-        bases = [state["seed_id"]] if state["seed_id"] in cards else []
-        if theme:
-            matched = execute_lookup(CatalogLookup(mode="name", query=theme))["card_ids"]
-            if len(matched) == 1:
-                bases = matched
-        if bases:
+        theme = draft_goal["theme"]
+        anchor = draft_goal["anchor"] or draft_card_match(theme, cards)
+        if anchor is None and not theme:
+            anchor = state["seed_id"]
+        context["draft_goal"] = {"request": draft_goal["request"], "theme": theme}
+        if anchor in cards:
+            bases = [anchor]
             execute_lookup(CatalogLookup(mode="id", ids=bases))
             execute_lookup(CatalogLookup(mode="related", ids=bases))
             base = cards[bases[0]]
             mentions = effect_references(base, cards)
-            draft_anchor = {"id": base["id"], "official_effect_references": mentions}
+            draft_anchor = {"id": base["id"], "official_effect_references": mentions,
+                            "required_cards": required_draft_cards(base, cards)}
+            draft_goal["anchor"] = anchor
             context["draft_anchor"] = draft_anchor
             if "collection" in enabled and model_inventory["inventory_status"] in ("complete", "partial"):
                 execute_lookup(CatalogLookup(mode="related", ids=bases, addable_only=True))
@@ -1133,6 +1202,79 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
         target = apply_changes(state["deck"], [change.model_dump() for change in reply.changes])
         if anchor_id not in deck_cards(target):
             raise DeckPlanError("draft_anchor_missing", f"Inclua a carta-base {cards[anchor_id]['name']} -ID {anchor_id} na proposta.")
+        required_owned = {card_id for card_id in draft_anchor["required_cards"]
+                          if model_inventory["owned"].get(str(card_id))}
+        absent = required_owned.difference(target["main"], target["extra"])
+        if absent:
+            names = ", ".join(f"{cards[card_id]['name']} -ID {card_id}" for card_id in sorted(absent))
+            raise DeckPlanError("draft_core_missing", f"Complete o núcleo pedido com {names}.")
+
+    def describe_draft(reply):
+        if not editor_request or reply.kind != "proposal":
+            return reply
+        target = apply_changes(state["deck"], [change.model_dump() for change in reply.changes])
+        count = len(target["main"])
+        anchor = draft_anchor and draft_anchor["id"]
+        label = f"{cards[anchor]['name']} -ID {anchor}" if anchor is not None else state["deck"]["name"]
+        if body.language == "en":
+            reply.text = f"I prepared a {count}-card main deck for {label}. Review the proposal in the editor."
+        else:
+            title = "um rascunho parcial" if count < 40 else "uma proposta"
+            cards_label = "carta" if count == 1 else "cartas"
+            reply.text = f"Preparei {title} para {label} com {count} {cards_label} no principal. Revise as mudanças no editor."
+        for change in reply.changes:
+            if change.kind == "add" and anchor is not None:
+                if change.card_id == anchor:
+                    change.reason = "Carta-base da montagem."
+                elif change.card_id in draft_anchor["required_cards"]:
+                    change.reason = "Parte do núcleo exigido pelo efeito da carta-base."
+                else:
+                    change.reason = "Apoio da proposta."
+        if draft_anchor is not None and model_inventory["inventory_status"] in ("complete", "partial"):
+            missing = [f"{cards[card_id]['name']} -ID {card_id}" for card_id in draft_anchor["required_cards"]
+                       if not model_inventory["owned"].get(str(card_id))]
+            if missing:
+                details = ", ".join(missing)
+                reply.caveat = (f"The collection is missing cards required by the strategy. {details}."
+                                if body.language == "en" else f"Faltam cartas exigidas pelo efeito da carta-base. {details}.")
+        return reply
+
+    def catalog_draft():
+        if draft_anchor is None or model_inventory["inventory_status"] not in ("complete", "partial"):
+            return None
+        seed = draft_anchor["id"]
+        owned = model_inventory["owned"]
+        if not owned.get(str(seed)):
+            return None
+        relevant = {seed, *cards[seed].get("related", ()), *draft_anchor["official_effect_references"]}
+        owned_legal = {card_id: min(owned.get(str(card_id), 0), RESTRICTION_LIMITS.get(cards[card_id].get("restriction"), 0))
+                       for card_id in relevant if card_id in cards and not cards[card_id].get("extra")}
+        deck = state["deck"]
+        core = dict(deck, main=list(deck["main"]))
+        for card_id in [seed, *draft_anchor["required_cards"], *draft_anchor["official_effect_references"]]:
+            if owned_legal.get(card_id, 0) > deck_cards(core)[card_id] and card_id not in core["main"]:
+                core["main"].append(card_id)
+        if len(core["main"]) > SECTIONS["main"]:
+            return None
+        target = (core if body.allow_partial else suggest_cards(core, seed, cards, owned_legal)["deck"])
+        additions = Counter(target["main"]) - Counter(deck["main"])
+        if not additions:
+            return None
+        changes = [ModelChange(kind="add", section="main", card_id=card_id, quantity=quantity)
+                   for card_id, quantity in additions.items()]
+        reply = ModelReply(kind="proposal", changes=changes)
+        try:
+            confirm_reply(reply, state, visible | additions.keys(), cards, inventory, body, general=False)
+            confirm_draft_anchor(reply)
+        except DeckPlanError:
+            return None
+        log_event("info", "deck_ai", "local_draft_ready", "Proposta gerada com cartas verificadas da coleção.",
+                  count=len(target["main"]))
+        return describe_draft(reply)
+
+    if editor_request and DRAFT_CONFIRMATION.fullmatch(search_key(body.text)) and (local := catalog_draft()) is not None:
+        await authorize_next()
+        return local
 
     definitions = native_tool_definitions(enabled)
     tool_by_name = {name: key for key, (name, _) in TOOL_DEFINITIONS.items() if key in enabled}
@@ -1180,6 +1322,8 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                                              schema=DraftReply.model_json_schema() if editor_final else None)
         except ProviderError as error:
             if not native or error.code != "native_tools_unsupported":
+                if editor_request and (local := catalog_draft()) is not None:
+                    return local
                 raise
             native = False
             continue
@@ -1271,6 +1415,18 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                     stop_reason = "draft_action_required"
                     correction = None
                     continue
+                if editor_request and reply.kind in ("answer", "ask") and draft_anchor is not None:
+                    if (local := catalog_draft()) is not None:
+                        return local
+                    card = cards[draft_anchor["id"]]
+                    if not model_inventory["owned"].get(str(card["id"])) and not body.allow_missing:
+                        text = (f"{card['name']} -ID {card['id']} is missing from your collection."
+                                if body.language == "en" else f"Falta {card['name']} -ID {card['id']} na sua coleção.")
+                        return ModelReply(kind="ask", text=text)
+                    if not body.allow_partial:
+                        return ModelReply(kind="ask", text=("Posso preparar um rascunho parcial com as cartas confirmadas."
+                                                           if body.language == "pt" else "I can prepare a partial draft with the verified cards."),
+                                          options=["Monte um rascunho parcial" if body.language == "pt" else "Build a partial draft"])
                 if not general and reply.kind in ("proposal", "recommendation") and "proposals" not in enabled:
                     raise DeckPlanError("tool_disabled", "As propostas estão desativadas nesta conversa.")
                 if "history" not in enabled:
@@ -1279,7 +1435,7 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                 verify_card_references(reply, verified, cards, resolve_id)
                 reply.text = confirm_reply(reply, state, visible, cards, inventory, body, general=general)
                 confirm_draft_anchor(reply)
-                return reply
+                return describe_draft(reply)
 
             native = False
             if stop_reason:
@@ -1297,6 +1453,10 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
             correction = None
         except (ValidationError, DeckPlanError) as error:
             log_invalid(source, error, corrected=corrected, count=lookup_rounds, operation="answer")
+            if editor_request and isinstance(error, DeckPlanError) and error.code in {
+                "main_too_small", "draft_anchor_missing", "draft_core_missing",
+            } and (local := catalog_draft()) is not None:
+                return local
             if isinstance(error, DeckPlanError) and error.prose:
                 previous_reply = ModelReply(kind="answer", text=error.prose)
             elif (reply is not None and reply.kind != "lookup" and reply.text.strip()
@@ -1304,6 +1464,8 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                 previous_reply = ModelReply(kind="answer", text=reply.text, bullets=reply.bullets, caveat=reply.caveat)
             if corrected:
                 if editor_request:
+                    if (local := catalog_draft()) is not None:
+                        return local
                     message = str(error) if isinstance(error, DeckPlanError) and error.code in {
                         "main_too_small", "draft_anchor_missing", "insufficient_copies", "card_restricted", "unverified_card",
                         "invalid_section", "inventory_unavailable", "restrictions_unavailable",
@@ -1615,13 +1777,21 @@ def register_deck_ai(app, monitor, catalog, access, providers):
 
             enabled = allowed_tools(thread, state)
             general = thread == GENERAL_THREAD
-            requested = search_key(body.text)
-            if not general and DRAFT_REQUEST.match(requested) and re.search(r"\b(?:rascunho|draft)\b", requested):
+            draft_goal = active_draft_goal(body, state, recent, catalog.cards, general=general,
+                                           catalogue_enabled="catalog" in enabled)
+            if draft_goal and draft_goal["allow_partial"]:
                 body = body.model_copy(update={"allow_partial": True})
-            reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
-                                       body, authorize_next, load_thread_history=load_thread_history,
-                                       enabled=enabled, general=general, load_progress=load_progress,
-                                       load_deck_memory=load_deck_memory, load_saved_decks=load_saved_decks)
+            shown_proposal = (recent[-1].get("proposal") or {}) if recent else {}
+            if (not general and state["proposal"] and DRAFT_CONFIRMATION.fullmatch(search_key(body.text))
+                    and shown_proposal.get("id") == state["proposal"]["id"]):
+                reply = ModelReply(kind="answer", text=("Review the proposal and choose Apply to draft in the editor."
+                                                       if body.language == "en" else
+                                                       "A proposta está pronta. Revise a lista e clique em Aplicar ao rascunho."))
+            else:
+                reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
+                                           body, authorize_next, load_thread_history=load_thread_history,
+                                           enabled=enabled, general=general, draft_goal=draft_goal, load_progress=load_progress,
+                                           load_deck_memory=load_deck_memory, load_saved_decks=load_saved_decks)
             current_settings = await authorize_next()
             with monitor.lock, store.connect() as db:
                 if monitor.store is not store:
@@ -1649,6 +1819,7 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                                                     allow_missing=body.allow_missing)
                     current["proposal"] = proposal
                     assistant["proposal"] = {**proposal, "deck_before": current["deck"], "deck_after": target}
+                current["draft_goal"] = draft_goal if reply.kind in ("answer", "ask") else None
                 remember(current, reply.memory, user, recent)
                 DeckThreads.commit_turn(db, profile, thread, body.request_id, fingerprint, [user, assistant])
                 current = DeckThreads.write(db, profile, thread, current)
