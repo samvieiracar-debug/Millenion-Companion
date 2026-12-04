@@ -130,6 +130,12 @@ class DeckThreads:
                           (profile, thread)).fetchone() is not None
 
     @staticmethod
+    def reset_conversation(db, profile, thread, state):
+        db.execute("DELETE FROM toth_messages WHERE profile=? AND thread=?", (profile, thread))
+        db.execute("DELETE FROM toth_turns WHERE profile=? AND thread=?", (profile, thread))
+        return DeckThreads.write(db, profile, thread, {**state, "proposal": None, "facts": []})
+
+    @staticmethod
     def move(db, profile, source, target):
         db.execute("""UPDATE toth_messages SET thread=?, payload=json_set(payload, '$.deck_key', ?)
                    WHERE profile=? AND thread=?""", (target, target, profile, source))

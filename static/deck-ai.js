@@ -37,6 +37,10 @@ const DeckAI = (() => {
     deckAiToolDeckMemory: "Baralhos e memória|Decks and memory",
     deckAiToolProposals: "Propostas para o editor|Deck editor proposals",
     deckAiSavingTools: "Salvando ferramentas desta conversa…|Saving tools for this conversation…",
+    deckAiReset: "Reiniciar conversa|Reset conversation",
+    deckAiConfirmReset: "Apagar as mensagens, a memória e a proposta pendente desta conversa?|Delete this conversation’s messages, memory and pending proposal?",
+    deckAiResetting: "Reiniciando conversa…|Resetting conversation…",
+    deckAiResetDone: "Conversa reiniciada.|Conversation reset.",
     deckAiOpenSettings: "Configurações de Toth|Toth settings",
     deckAiPreviousProposal: "Ver proposta anterior|View previous proposal",
     deckAiSend: "Enviar|Send", deckAiPartial: "Permitir proposta de rascunho parcial|Allow partial draft proposals",
@@ -458,7 +462,8 @@ const DeckAI = (() => {
         <label class="check"><input type="checkbox" id="deck-ai-missing" ${ui.missing ? "checked" : ""}
         ${ui.inFlight ? "disabled" : ""}>${esc(t("deckAiMissing"))}</label></div>` : "";
     part(".deck-ai-flags").innerHTML = `<fieldset><legend>${esc(t("deckAiThreadTools"))}</legend>
-      ${toolChoices}</fieldset>${proposalFlags}`;
+      ${toolChoices}</fieldset>${proposalFlags}
+      ${btn("deckAiReset", "reset", ui.inFlight || !ui.value?.messages?.length ? "disabled" : "", "small")}`;
     for (const [id, label, glyph] of [["#deck-ai-send", "deckAiSend", "arrowUp"], ["#deck-ai-cancel-turn", "deckAiCancel", "stop"]]) {
       const element = part(id);
       element.setAttribute("aria-label", t(label));
@@ -769,7 +774,12 @@ const DeckAI = (() => {
       const value = await writeThread("turn", "POST", body, controller.signal, session.thread);
       if (!current()) return;
       session.pendingTurn = null;
+      const newProposal = value.proposal && value.proposal.id !== session.value?.proposal?.id;
       accept(value, session);
+      if (newProposal) {
+        session.panel = "proposal";
+        session.selected = new Set(value.proposal.changes.map(change => change.key));
+      }
       session.text = "";
       session.lastSubmit = null;
     }, { background: true });
@@ -789,6 +799,18 @@ const DeckAI = (() => {
       case "close": close(); break;
       case "cancel-turn": ui.turnAbort?.abort(); break;
       case "retry-turn": void send(); break;
+      case "reset": {
+        if (!ui.value || !window.confirm(t("deckAiConfirmReset"))) break;
+        const session = ui;
+        void perform("deckAiResetting", async current => {
+          const value = await writeThread("reset", "POST", { revision: session.value.revision }, undefined, session.thread);
+          if (!current()) return;
+          accept(value, session);
+          Object.assign(session, { text: "", lastSubmit: null, panel: "chat", notice: t("deckAiResetDone") });
+          part(".deck-ai-options").open = false;
+        });
+        break;
+      }
       case "load": void load(); break;
       case "panel": ui.panel = action.dataset.panel; renderBoard(); break;
       case "archive":

@@ -46,8 +46,8 @@ BASE=Path(__file__).resolve().parent
 INTERVAL=.25
 LIVE_BOOSTER_INTERVAL = 3
 DEFAULT_PORT=8768
-APP_VERSION = '0.7.44'
-APP_DISPLAY_VERSION = 'v9.11.11'
+APP_VERSION = '0.7.45'
+APP_DISPLAY_VERSION = 'v9.11.12'
 LOGGER = logging.getLogger(__name__)
 
 

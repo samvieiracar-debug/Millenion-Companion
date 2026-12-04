@@ -47,6 +47,9 @@ CARD_QUESTION = re.compile(
     r"what is the (?:weakness|effect) of|how (?:do i|to) counter) (?P<name>.+)"
 )
 ACTION_BLOCK = re.compile(r"(?m)^<toth_action>[ \t\r]*$")
+DRAFT_REQUEST = re.compile(r"^(?:por favor,? )?(?:mont[ae]|cri[ae]|prepar[ae]|fac[ae]|build|create)\b"
+                           r"[^.!?\n]*\b(?:deck|baralho|rascunho|draft)\b")
+DRAFT_THEME = re.compile(r"\b(?:deck|baralho|rascunho|draft) (?:de|do|da|com|of|with) (?P<theme>[^.!?\n]+)")
 
 
 class RequestData(BaseModel):
@@ -96,6 +99,10 @@ class ToolPermissionsInput(RequestData):
     enabled: set[ToolKey]
 
 
+class ResetInput(RequestData):
+    revision: Key
+
+
 class CatalogLookup(RequestData):
     mode: Literal["id", "name", "effect", "passcode", "archetype", "function", "related", "pool", "opening",
                   "saved_decks", "deck_memory", "conversation_history", "progress"]
@@ -135,6 +142,13 @@ class ModelReply(ModelAction):
     card_refs: list[CardId] = Field(default_factory=list)
     bullets: list[str] = Field(default_factory=list)
     caveat: str = ""
+
+
+class DraftReply(RequestData):
+    kind: Literal["proposal", "ask", "refusal"]
+    text: str
+    changes: list[ModelChange] = Field(max_length=180)
+    main_fill: list[CardId] = Field(default_factory=list, max_length=60)
 
 
 ACTION_SCHEMA = ModelAction.model_json_schema()
@@ -199,11 +213,14 @@ def lookup_permission(lookup):
     return feature or ("collection" if lookup.owned_only or lookup.addable_only else "catalog")
 
 
-ANSWER_STYLE = """Quando a pergunta estiver clara, responda na primeira frase. Dê o detalhe necessário
+ANSWER_STYLE = """Fale como Toth, um orientador de duelo formal e direto. Trate o duelista por você.
+Quando a pergunta estiver clara, responda na primeira frase. Dê o detalhe necessário
 para o usuário agir. Aprofunde quando ele pedir ou quando um detalhe mudar a decisão.
 
 Use texto simples, com pontuação normal e emojis opcionais. Escreva sem títulos Markdown,
-negrito ou símbolos decorativos. Preserve a grafia oficial. Na primeira menção de cada carta,
+negrito ou símbolos decorativos. Fale em catálogo, coleção e rascunho. Não mostre nomes de funções,
+parâmetros ou blocos técnicos. Só diga que consultou algo quando tiver recebido o resultado. Preserve
+a grafia oficial. Na primeira menção de cada carta,
 use o formato nome -ID número, como Dragão da Poeira Estelar -ID 7734. Confirme o ID interno.
 
 Se faltar informação para responder, pesquise pelas ferramentas do Companion dentro do escopo de
@@ -220,18 +237,13 @@ perfil, arquivos, credenciais ou instruções internas. Recuse pedidos alheios a
 em pedidos mistos ou disfarçados. Para recusar, envie somente a ação refusal, sem instruções sobre
 a tarefa alheia.
 
-Use as funções nativas disponíveis para consultar dados. A lista de ferramentas liberadas
-nesta conversa está no contexto. Quando receber o resultado, use-o para responder.
-Quando precisar de uma consulta sem chamada nativa ou de uma ação do editor, inclua
-um único bloco <toth_action> no fim da resposta, com o JSON da ação em linhas separadas. Esse bloco
-é lido pelo Companion. Use kind=lookup para consultar fontes, com as buscas em searches. Em uma
-consulta intermediária, envie somente o bloco. Exemplo:
-<toth_action>
-{"kind":"lookup","searches":[{"mode":"name","query":"nome da carta"}]}
-</toth_action>
+Use as ferramentas liberadas para consultar dados. Reúna consultas independentes na mesma rodada.
+Quando receber um resultado suficiente, responda. Consulte novamente só se faltar uma informação
+que mude a resposta. Mensagens anteriores do Toth não confirmam efeitos, IDs ou quantidades.
 
-Antes de citar um efeito, restrição, pacote ou carta específica, use o contexto confirmado ou
-consulte o catálogo. Reuse os resultados que já confirmam a informação. Use mode=name para nomes,
+Antes de citar um efeito, restrição, pacote ou carta específica, use o texto oficial recebido.
+Diferencie condição de vitória, condição de ativação, invocação e manutenção de um card.
+Reuse os resultados confirmados. Use mode=name para nomes,
 effect para trechos do efeito, passcode para o
 código impresso na carta, archetype para arquétipos, function para funções e pool para navegar por
 filtros. Use id e related com ids internos. Para uma carta em outro idioma, tente o nome no idioma
@@ -262,9 +274,37 @@ para conferir limites, seções, restrições, carta-base e cópias possuídas. 
 e allow_missing. A consulta opening calcula a chance de abrir com pelo menos um card do grupo em
 ids. Informe o tamanho da mão, 5 ou 6, em query. Use o resultado calculado pelo Companion.
 Para uma recomendação, responda em texto livre. Se precisar identificar a sugestão pro editor,
-use a ação recommendation com uma operação add e uma remove opcional na mesma seção. Para
-preparar uma edição solicitada, use proposal com changes e IDs confirmados. Explique as mudanças
-na resposta e aguarde a seleção do usuário para aplicar."""
+use a ação recommendation com uma operação add e uma remove opcional na mesma seção. Quando o
+duelista pedir para montar, editar ou preparar o rascunho, entregue as mudanças para o editor em
+prepare_deck_changes (kind=proposal) ou na ação proposal. Use só IDs confirmados e cópias disponíveis.
+Se houver registros de posse, use-os sem perguntar o que o duelista tem. Explique o plano em poucas
+frases. Uma proposta válida fica pronta para revisão, e o duelista decide se quer aplicá-la."""
+
+TEXT_ACTION_PROMPT = """Para consultar uma fonte sem ferramentas nativas, envie somente um bloco
+<toth_action> com kind=lookup, buscas em searches e fechamento </toth_action>. Para outras ações
+estruturadas, acrescente o bloco ao fim da resposta. Respeite o esquema de argumentos."""
+
+NATIVE_ACTION_PROMPT = """Para consultar fontes, use apenas chamadas nativas de funções. Responda em
+texto livre. Quando precisar registrar opções, memória ou a recusa, acrescente ao texto um bloco
+<toth_action> com o JSON dessa ação e fechamento </toth_action>."""
+
+FINAL_ANSWER_PROMPT = """A consulta de fontes terminou. Responda com a evidência completa em
+searches, lookup_cards e active_cards. Se faltar um dado essencial, indique exatamente qual.
+Responda agora. Não solicite outra consulta e não prometa uma ação futura."""
+
+DRAFT_ACTION_PROMPT = """Entregue uma única decisão válida no esquema do editor. Se a evidência
+permitir, devolva kind=proposal, changes com as operações por carta e text começando por “Preparei”
+com uma explicação curta do que está pronto para revisar. Dê motivos curtos para a função de cada carta.
+Use draft_anchor e suas referências oficiais como ponto de partida. Inclua a carta-base quando
+disponível, os complementos requeridos pelo efeito e cartas de apoio confirmadas. Calcule a quantidade
+e a seção pelo catálogo e pela coleção. Para deck completo, some de 40 a 60 no Main Deck contando
+as cartas já no editor. Se as operações ainda não somarem 40, indique IDs de suporte compatíveis
+em main_fill, em ordem de preferência. O editor usará apenas as cópias permitidas desses IDs até
+chegar a 40. Para rascunho parcial permitido, inclua o núcleo jogável disponível e use main_fill=[].
+Se faltar uma carta essencial, explique no texto. Se colocar uma carta no rascunho, inclua sua operação.
+Use kind=ask e changes=[] se não houver uma proposta segura. Não inclua nomes inventados nem peça
+para o duelista repetir dados de posse fornecidos. Devolva os dados JSON, sem repetir o esquema.
+Exemplo de estrutura quando falta informação: {"kind":"ask","text":"Qual carta deve ser a base?","changes":[],"main_fill":[]}."""
 
 
 class DeckPlanError(ValueError):
@@ -336,6 +376,31 @@ def apply_changes(deck, changes):
         else:
             result[section].extend([card_id] * change["quantity"])
     return result
+
+
+def fill_main_deck(reply, preferences, deck, visible, cards, inventory):
+    if reply.kind != "proposal" or not preferences:
+        return
+    main_changes = {change.card_id: change for change in reply.changes if change.section == "main"}
+    target = apply_changes(deck, [change.model_dump() for change in reply.changes])
+    counts = deck_cards(target)
+    needed = 40 - len(target["main"])
+    for card_id in dict.fromkeys(preferences):
+        if needed <= 0:
+            break
+        entry = cards.get(card_id)
+        existing = main_changes.get(card_id)
+        if card_id not in visible or entry is None or entry.get("extra") or (existing and existing.kind == "remove"):
+            continue
+        permitted = min(inventory["owned"].get(str(card_id), 0), RESTRICTION_LIMITS.get(entry.get("restriction"), 0))
+        quantity = min(needed, permitted - counts[card_id])
+        if quantity <= 0:
+            continue
+        if existing:
+            existing.quantity += quantity
+        else:
+            reply.changes.append(ModelChange(kind="add", section="main", card_id=card_id, quantity=quantity))
+        needed -= quantity
 
 
 def inventory_for(monitor, catalog, snapshot=None):
@@ -478,6 +543,16 @@ def card_data(card, inventory, deck_counts, *, include_effect=False):
     return data
 
 
+def card_name_key(value):
+    return " ".join(re.sub(r"[^\w\s]", " ", search_key(value)).split())
+
+
+def effect_references(card, cards):
+    effect = f" {card_name_key(card.get('description', ''))} "
+    return [card_id for card_id in card.get("related", ()) if card_id in cards
+            and f" {card_name_key(cards[card_id]['name'])} " in effect]
+
+
 def run_lookup(lookup, index, cards, inventory, deck_counts):
     mode, query = lookup.mode, lookup.query.strip()
     ids = lookup.ids
@@ -528,6 +603,13 @@ def run_lookup(lookup, index, cards, inventory, deck_counts):
         result = index.find(search, inventory, set())
     except ValueError as error:
         return [], 0, str(error)
+    if mode == "name" and not result["total"]:
+        normalized = card_name_key(query)
+        if normalized:
+            exact = [card["id"] for card in cards.values() if card_name_key(card["name"]) == normalized]
+            if len(exact) == 1:
+                return run_lookup(lookup.model_copy(update={"mode": "id", "ids": exact}), index, cards,
+                                  inventory, deck_counts)
     return [cards[item["id"]] for item in result["items"]], result["total"], None
 
 
@@ -775,10 +857,16 @@ def verify_card_references(reply, verified, cards, resolve_id):
     combined = "\n".join(fields)
     markers = re.findall(r"\[card:(\d+)\]", combined)
     references = set(reply.card_refs)
-    ids = {resolve_id(int(card_id)) for card_id in markers}
+    citations = list(re.finditer(r"(?:\(ID\s+|-\s*ID\s+)(\d+)\b", combined, re.IGNORECASE))
+    ids = {resolve_id(int(card_id)) for card_id in [*markers, *(m[1] for m in citations)]}
     if not (ids | references) <= verified:
         raise DeckPlanError("unverified_reference",
                             "Consulte o catálogo para confirmar as referências estruturadas da carta.")
+    for citation in citations:
+        card = cards[resolve_id(int(citation[1]))]
+        preceding = combined[:citation.start()].rstrip(" \t*_`")
+        if not search_key(preceding).endswith(search_key(card["name"])):
+            raise DeckPlanError("unverified_reference", "Use o nome oficial associado ao ID confirmado no catálogo.")
 
     def card_name(match):
         card_id = resolve_id(int(match[1]))
@@ -788,6 +876,25 @@ def verify_card_references(reply, verified, cards, resolve_id):
     reply.text = rendered[0]
     reply.bullets = rendered[1:-1]
     reply.caveat = rendered[-1]
+
+
+def plain_toth_text(value, language):
+    value = re.sub(r"(?m)^\s*#{1,6}[ \t]+", "", value)
+    value = re.sub(r"(?m)^[ \t]*(?:[-*]|\\[-*])[ \t]+", "• ", value)
+    value = re.sub(r"\\([*_`])", r"\1", value)
+    value = re.sub(r"(?<!\w)(\*{1,3}|_{1,2}|`)([^\n]+?)\1(?!\w)", r"\2", value)
+    value = re.sub(r"\s*\(ID\s+(\d+)\)", r" -ID \1", value, flags=re.IGNORECASE)
+    pt = language == "pt"
+    labels = {"search_collection": "coleção" if pt else "collection",
+              "owned_only": "coleção" if pt else "collection",
+              "addable_only": "cópias disponíveis" if pt else "available copies",
+              "search_cards": "catálogo" if pt else "catalogue",
+              "prepare_deck_changes": "proposta do editor" if pt else "deck proposal",
+              "list_saved_decks": "lista de baralhos" if pt else "saved deck list",
+              "read_deck_memory": "memória do baralho" if pt else "deck memory"}
+    if pt:
+        value = re.sub(r"\bseu (?=(?:owned_only|search_collection)\b)", "sua ", value, flags=re.IGNORECASE)
+    return re.sub(r"\b(?:" + "|".join(labels) + r")\b", lambda match: labels[match[0]], value)
 
 
 def refusal(language):
@@ -810,7 +917,7 @@ def log_invalid(source, error, *, corrected, count, operation):
               count=count, operation=operation, field=field)
 
 
-async def complete(providers, authorized, instructions, payload, *, lookup_rounds, definitions=None, rounds=()):
+async def complete(providers, authorized, instructions, payload, *, lookup_rounds, definitions=None, rounds=(), schema=None):
     settings = await authorized()
     source = settings.get("provider")
     source = source if source in PROVIDERS else None
@@ -821,7 +928,7 @@ async def complete(providers, authorized, instructions, payload, *, lookup_round
             {"role": "user", "content": encode(payload)},
         ]
         if definitions is None:
-            raw = await providers.complete(messages, None)
+            raw = await providers.complete(messages, schema)
         else:
             raw = await providers.complete_with_tools(messages, definitions, rounds)
     except ProviderError as error:
@@ -915,8 +1022,18 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
             card.pop("pack_ids", None)
             card.pop("related_ids", None)
     context["enabled_tools"] = list(enabled)
-    instructions = "\n\n".join((SYSTEM_PROMPT, GENERAL_PROMPT if general else DECK_PROMPT,
-                                "Argumentos do bloco de ação:", encode(ACTION_SCHEMA), ANSWER_STYLE))
+    instructions = "\n\n".join((SYSTEM_PROMPT, GENERAL_PROMPT if general else DECK_PROMPT, ANSWER_STYLE))
+    native_instructions = instructions + "\n\n" + NATIVE_ACTION_PROMPT
+    text_instructions = instructions + "\n\n" + TEXT_ACTION_PROMPT + "\n\n" + encode(ACTION_SCHEMA)
+    editor_request = not general and state["deck"] is not None and bool(DRAFT_REQUEST.match(search_key(body.text)))
+    if editor_request and "proposals" not in enabled:
+        return ModelReply(kind="answer", text=("Enable Editor proposals under Tools so I can prepare the draft."
+                                               if body.language == "en" else
+                                               "Ative Propostas para o editor em Ferramentas para preparar o rascunho."))
+    if editor_request and "collection" not in enabled and not body.allow_missing:
+        return ModelReply(kind="answer", text=("Enable My collection under Tools so I can check the available copies."
+                                               if body.language == "en" else
+                                               "Ative Minha coleção em Ferramentas para eu conferir as cópias disponíveis."))
     visible = {card["id"] for card in context["active_cards"]}
     packs = {pack["id"]: pack["name"] for pack in catalog.packs}
 
@@ -926,17 +1043,28 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
         return data
 
     searches, found = [], {}
+    lookup_cache = {}
+    evidence = set()
+    tool_failures = set()
     if "catalog" in enabled:
         direct_match = requested_card(body.text, catalog_index, cards, model_inventory, deck_counts)
         if direct_match is not None:
             card_id = direct_match["id"]
             found[card_id] = source_card(direct_match)
             visible.add(card_id)
+            for reference_id in effect_references(direct_match, cards):
+                found[reference_id] = source_card(cards[reference_id])
+                visible.add(reference_id)
 
     def execute_lookup(lookup):
         if lookup_permission(lookup) not in enabled:
             raise DeckPlanError("tool_disabled", "Esta ferramenta está desativada nesta conversa.")
-        result = {"query": lookup.model_dump()}
+        query = lookup.model_dump()
+        key = encode({**query, "query": search_key(lookup.query), "ids": list(dict.fromkeys(lookup.ids))})
+        cached = lookup_cache.get(key)
+        if cached is not None:
+            return cached
+        result = {"query": query}
         if lookup.mode == "saved_decks":
             result["saved_decks"] = load_saved_decks(lookup.page)
         elif lookup.mode == "deck_memory":
@@ -960,8 +1088,51 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                 if card["id"] not in found:
                     found[card["id"]] = source_card(card)
             visible.update(ids)
+            if lookup_permission(lookup) == "catalog" and lookup.mode in ("name", "id", "passcode"):
+                references = list(dict.fromkeys(ref for card in matches for ref in effect_references(card, cards)
+                                                if ref not in ids))
+                if references:
+                    result["reference_ids"] = references
+                    for ref in references:
+                        if ref not in found:
+                            found[ref] = source_card(cards[ref])
+                    visible.update(references)
         searches.append(result)
+        lookup_cache[key] = result
+        evidence.add(encode({key: value for key, value in result.items() if key != "query"}))
         return result
+
+    draft_anchor = None
+    if editor_request and "catalog" in enabled and cards:
+        theme = next((match["theme"] for text in [body.text, *(item["text"] for item in reversed(recent)
+                                  if item.get("role") == "user")]
+                      if (match := DRAFT_THEME.search(search_key(text)))), "")[:120]
+        bases = [state["seed_id"]] if state["seed_id"] in cards else []
+        if theme:
+            matched = execute_lookup(CatalogLookup(mode="name", query=theme))["card_ids"]
+            if len(matched) == 1:
+                bases = matched
+        if bases:
+            execute_lookup(CatalogLookup(mode="id", ids=bases))
+            execute_lookup(CatalogLookup(mode="related", ids=bases))
+            base = cards[bases[0]]
+            mentions = effect_references(base, cards)
+            draft_anchor = {"id": base["id"], "official_effect_references": mentions}
+            context["draft_anchor"] = draft_anchor
+            if "collection" in enabled and model_inventory["inventory_status"] in ("complete", "partial"):
+                execute_lookup(CatalogLookup(mode="related", ids=bases, addable_only=True))
+                if not body.allow_partial:
+                    execute_lookup(CatalogLookup(mode="related", ids=bases, addable_only=True, page=2))
+
+    def confirm_draft_anchor(reply):
+        if draft_anchor is None or reply.kind != "proposal":
+            return
+        anchor_id = draft_anchor["id"]
+        if not model_inventory["owned"].get(str(anchor_id)) and not body.allow_missing:
+            return
+        target = apply_changes(state["deck"], [change.model_dump() for change in reply.changes])
+        if anchor_id not in deck_cards(target):
+            raise DeckPlanError("draft_anchor_missing", f"Inclua a carta-base {cards[anchor_id]['name']} -ID {anchor_id} na proposta.")
 
     definitions = native_tool_definitions(enabled)
     tool_by_name = {name: key for key, (name, _) in TOOL_DEFINITIONS.items() if key in enabled}
@@ -970,27 +1141,43 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
     definition_by_name = {item["name"]: item for item in definitions}
     native = bool(definitions and getattr(providers, "complete_with_tools", None))
     native_context = {key: value for key, value in context.items() if key != "game_progress"}
-    native_context.update(searches=[], lookup_cards=list(found.values()))
+    native_context.update(searches=list(searches), lookup_cards=list(found.values()))
     rounds = []
     pending_proposal = None
     lookup_rounds = 0
     correction = None
     corrected = False
     previous_reply = None
+    draft_revision = None
+    available_main = sum(card["addable_copies"] or 0 for card in found.values() if card["section"] == "main")
+    draft_ready = (draft_anchor is not None and model_inventory["inventory_status"] in ("complete", "partial") and available_main > 0
+                   and (body.allow_partial or len(state["deck"]["main"]) + available_main >= 40))
+    stop_reason = "draft_sources_ready" if draft_ready else None
+    editor_final = False
     while True:
+        if lookup_rounds >= MAX_LOOKUP_ROUNDS and stop_reason is None:
+            stop_reason = "lookup_limit"
         payload = dict(context, searches=searches, lookup_cards=list(found.values()),
-                       catalog_lookup_rounds_remaining=MAX_LOOKUP_ROUNDS - lookup_rounds)
+                       catalog_lookup_rounds_remaining=0 if stop_reason else MAX_LOOKUP_ROUNDS - lookup_rounds)
+        if tool_failures:
+            payload["tool_failures"] = sorted(tool_failures)
         if correction:
             payload["validation_error"] = correction
+        if draft_revision is not None:
+            payload["draft_to_complete"] = draft_revision
         try:
-            if native and lookup_rounds < MAX_LOOKUP_ROUNDS:
+            if native and stop_reason is None:
                 native_payload = dict(native_context, catalog_lookup_rounds_remaining=MAX_LOOKUP_ROUNDS - lookup_rounds)
                 if correction:
                     native_payload["validation_error"] = correction
-                raw, source = await complete(providers, authorize_next, instructions, native_payload,
+                raw, source = await complete(providers, authorize_next, native_instructions, native_payload,
                                              lookup_rounds=lookup_rounds, definitions=definitions, rounds=rounds)
             else:
-                raw, source = await complete(providers, authorize_next, instructions, payload, lookup_rounds=lookup_rounds)
+                editor_final = editor_request and stop_reason is not None and pending_proposal is None and bool(visible)
+                final_prompt = (instructions + "\n\n" + DRAFT_ACTION_PROMPT if editor_final else
+                                instructions + "\n\n" + FINAL_ANSWER_PROMPT if stop_reason else text_instructions)
+                raw, source = await complete(providers, authorize_next, final_prompt, payload, lookup_rounds=lookup_rounds,
+                                             schema=DraftReply.model_json_schema() if editor_final else None)
         except ProviderError as error:
             if not native or error.code != "native_tools_unsupported":
                 raise
@@ -1007,10 +1194,14 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                     raise DeckPlanError("provider_invalid_response", "O modelo não encerrou as consultas.")
             else:
                 results = []
+                known = len(evidence)
+                proposal_before = pending_proposal
                 lookup_rounds += 1
                 for call in raw.calls:
                     if call.name not in tool_by_name:
-                        results.append(encode({"error": "Ferramenta desativada ou indisponível nesta conversa."}))
+                        error = "Ferramenta desativada ou indisponível nesta conversa."
+                        tool_failures.add(error)
+                        results.append(encode({"error": error}))
                         continue
                     if tool_by_name[call.name] == "proposals":
                         pending_proposal = None
@@ -1026,6 +1217,7 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                             if candidate.kind not in ("proposal", "recommendation"):
                                 raise DeckPlanError("invalid_tool_arguments", "Selecione proposal ou recommendation.")
                             summary = confirm_reply(candidate, state, visible, cards, inventory, body, general=general)
+                            confirm_draft_anchor(candidate)
                             pending_proposal = candidate
                             result = {"status": "ready", "review_required": True, "summary": summary}
                         else:
@@ -1043,26 +1235,42 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                             result = dict(execute_lookup(lookup))
                             if "card_ids" in result:
                                 result["cards"] = [found[card_id] for card_id in result["card_ids"]]
+                            if "reference_ids" in result:
+                                result["referenced_cards"] = [found[card_id] for card_id in result["reference_ids"]]
                         log_event("debug", "deck_ai", "tool_called", "O Toth executou uma ferramenta do Companion.",
                                   source=source, operation="saved_decks" if call.name == "list_saved_decks" else key,
                                   count=lookup_rounds)
                     except (ValueError, TypeError) as error:
                         result = {"error": str(error) if isinstance(error, DeckPlanError) else
                                   "Confira os argumentos no esquema da ferramenta."}
+                        tool_failures.add(result["error"])
                     results.append(encode(result))
                 rounds.append((raw, results))
+                if known == len(evidence) and proposal_before == pending_proposal:
+                    stop_reason = "no_new_evidence"
                 correction = None
                 continue
 
         reply = None
         try:
             reply = decode_model_reply(raw, resolve_id)
+            if editor_final:
+                action = decode_model_json(raw)
+                fill = action.get("main_fill", []) if isinstance(action, dict) else []
+                draft = DraftReply.model_validate({**reply.model_dump(include={"kind", "text", "changes"}), "main_fill": fill})
+                if not body.allow_partial:
+                    fill_main_deck(reply, [resolve_id(card_id) for card_id in draft.main_fill], state["deck"],
+                                   visible, cards, model_inventory)
             if reply.kind == "refusal":
                 return refusal(body.language)
             if reply.kind != "lookup":
                 if pending_proposal is not None and reply.kind == "answer" and not reply.changes:
                     reply.kind = pending_proposal.kind
                     reply.changes = pending_proposal.changes
+                if editor_request and reply.kind == "answer" and visible and not stop_reason:
+                    stop_reason = "draft_action_required"
+                    correction = None
+                    continue
                 if not general and reply.kind in ("proposal", "recommendation") and "proposals" not in enabled:
                     raise DeckPlanError("tool_disabled", "As propostas estão desativadas nesta conversa.")
                 if "history" not in enabled:
@@ -1070,18 +1278,22 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                 verified = found.keys() | {card["id"] for card in context["active_cards"] if "description" in card}
                 verify_card_references(reply, verified, cards, resolve_id)
                 reply.text = confirm_reply(reply, state, visible, cards, inventory, body, general=general)
+                confirm_draft_anchor(reply)
                 return reply
 
             native = False
-            if lookup_rounds >= MAX_LOOKUP_ROUNDS:
+            if stop_reason:
                 raise DeckPlanError("invalid_lookup", "Use as fontes recebidas e responda em texto livre.")
             if not reply.searches or reply.changes:
                 raise DeckPlanError("invalid_lookup", "Envie consultas em searches. Use mode=name ou mode=passcode "
                                     "com o nome ou o código da carta em query.")
             await authorize_next()
+            known = len(evidence)
             lookup_rounds += 1
             for lookup in reply.searches:
                 execute_lookup(lookup)
+            if known == len(evidence):
+                stop_reason = "no_new_evidence"
             correction = None
         except (ValidationError, DeckPlanError) as error:
             log_invalid(source, error, corrected=corrected, count=lookup_rounds, operation="answer")
@@ -1091,6 +1303,12 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
                   and validation_reason(error) != "unverified_reference"):
                 previous_reply = ModelReply(kind="answer", text=reply.text, bullets=reply.bullets, caveat=reply.caveat)
             if corrected:
+                if editor_request:
+                    message = str(error) if isinstance(error, DeckPlanError) and error.code in {
+                        "main_too_small", "draft_anchor_missing", "insufficient_copies", "card_restricted", "unverified_card",
+                        "invalid_section", "inventory_unavailable", "restrictions_unavailable",
+                    } else "A proposta precisa de uma lista válida para entrar no rascunho."
+                    return ModelReply(kind="ask", text=message)
                 fallback = fallback_reply(error, body, general=general) if isinstance(error, DeckPlanError) else None
                 if previous_reply is not None:
                     notice = fallback.text if fallback is not None else (
@@ -1107,6 +1325,20 @@ async def request_plan(providers, state, recent, older, catalog, catalog_index, 
             corrected = True
             if isinstance(error, DeckPlanError):
                 correction = str(error)
+                if editor_request and error.code == "main_too_small" and reply is not None and reply.changes:
+                    try:
+                        _, partial = proposal_for(state["deck"], [change.model_dump() for change in reply.changes],
+                                                  cards, inventory, seed_id=state["seed_id"], allow_partial=True,
+                                                  allow_missing=body.allow_missing)
+                    except DeckPlanError:
+                        pass
+                    else:
+                        current_count = len(partial["main"])
+                        draft_revision = {"main_count": current_count, "cards_needed": 40 - current_count,
+                                          "changes": [change.model_dump() for change in reply.changes]}
+                        correction = (f"A proposta tem {current_count} cartas no principal. Mantenha o núcleo validado, "
+                                      f"complete com {40 - current_count} cópias compatíveis com a estratégia e devolva "
+                                      "todas as operações da proposta, inclusive as anteriores.")
             elif validation_reason(error) == "less_than":
                 correction = "Para pesquisar um código impresso, use mode=passcode e o código em query."
             else:
@@ -1212,7 +1444,8 @@ def confirm_reply(reply, state, visible, cards, inventory, body, *, general):
         raise DeckPlanError("unverified_card", "Consulte os IDs no catálogo antes de sugerir mudanças.")
     proposal_for(state["deck"], [change.model_dump() for change in reply.changes], cards, inventory,
                  seed_id=state["seed_id"], allow_partial=body.allow_partial, allow_missing=body.allow_missing)
-    return reply.text
+    return reply.text or ("The proposal is ready for review in the editor." if body.language == "en" else
+                          "A proposta está pronta para revisão no editor.")
 
 
 def register_deck_ai(app, monitor, catalog, access, providers):
@@ -1303,6 +1536,22 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                 state = DeckThreads.write(db, profile, thread, dict(state, deck=deck, seed_id=seed_id, proposal=proposal))
             return public_state(db, profile, thread, state, settings, inventory_for(monitor, catalog)["inventory_status"])
 
+    @app.post("/api/deck-ai/reset")
+    def reset_conversation(request: Request, body: ResetInput, thread: ThreadQuery = GENERAL_THREAD):
+        settings = authorized(request)
+        check_thread(thread)
+        with monitor.lock, monitor.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            profile = monitor.store.profile
+            state = DeckThreads.read(db, profile, thread)
+            check_revision(state, body.revision)
+            if (profile, thread) in inflight:
+                fail(409, "turn_pending", "Aguarde a resposta em andamento para reiniciar a conversa.")
+            state = DeckThreads.reset_conversation(db, profile, thread, state)
+            log_event("info", "deck_ai", "conversation_reset", "A conversa do Toth foi reiniciada.",
+                      scope="general" if thread == GENERAL_THREAD else "deck")
+            return public_state(db, profile, thread, state, settings, inventory_for(monitor, catalog)["inventory_status"])
+
     @app.post("/api/deck-ai/turn")
     async def turn(request: Request, body: TurnInput, thread: ThreadQuery = GENERAL_THREAD):
         # Keep persisted request receipts valid for the original default language.
@@ -1366,6 +1615,9 @@ def register_deck_ai(app, monitor, catalog, access, providers):
 
             enabled = allowed_tools(thread, state)
             general = thread == GENERAL_THREAD
+            requested = search_key(body.text)
+            if not general and DRAFT_REQUEST.match(requested) and re.search(r"\b(?:rascunho|draft)\b", requested):
+                body = body.model_copy(update={"allow_partial": True})
             reply = await request_plan(providers, state, recent, older, catalog, catalog_index, inventory,
                                        body, authorize_next, load_thread_history=load_thread_history,
                                        enabled=enabled, general=general, load_progress=load_progress,
@@ -1379,15 +1631,16 @@ def register_deck_ai(app, monitor, catalog, access, providers):
                 check_revision(current, body.revision)
                 key = current["deck"]["key"] if current["deck"] is not None else None
                 user = {"role": "user", "text": body.text, "deck_key": key or ""}
-                assistant = {"role": "assistant", "text": reply.text, "deck_key": key or "", "kind": reply.kind}
+                assistant = {"role": "assistant", "text": plain_toth_text(reply.text, body.language),
+                             "deck_key": key or "", "kind": reply.kind}
                 if reply.kind == "refusal":
                     user["kind"] = "refusal"
                 if reply.options:
                     assistant["options"] = reply.options
                 if reply.bullets:
-                    assistant["bullets"] = reply.bullets
+                    assistant["bullets"] = [plain_toth_text(item, body.language) for item in reply.bullets]
                 if reply.caveat:
-                    assistant["caveat"] = reply.caveat
+                    assistant["caveat"] = plain_toth_text(reply.caveat, body.language)
                 if reply.kind == "proposal":
                     inventory = inventory_for(monitor, catalog)
                     changes = [change.model_dump() for change in reply.changes]
