@@ -33,7 +33,7 @@ _NUMBER_DETAILS = frozenset(("candidate_count", "card_count", "count", "deck_id"
                              "pack_id", "pack_types", "queue_depth", "record_id", "series", "slot", "turn"))
 _FLAG_DETAILS = frozenset(("backup", "backup_created", "changed", "game_open", "persisted", "profile_changed",
                            "queued", "remote", "replace", "result", "same_slot"))
-_CODE_DETAILS = frozenset(("action", "catalog_status", "client", "code", "error_type", "kind", "location", "mode",
+_CODE_DETAILS = frozenset(("action", "catalog_status", "client", "code", "error_type", "field", "kind", "location", "mode",
                            "operation", "outcome", "reason", "result", "source", "starter_status", "state", "status",
                            "transport"))
 _APP_LOGGERS = frozenset(("__main__", "backend", "booster_fifo", "booster_opening", "campaign_art", "card_images",
