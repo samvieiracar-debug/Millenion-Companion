@@ -101,6 +101,7 @@ class _HTTPFailure(ProviderError):
         self.status = status
         self.upstream_code = upstream_code
         self.format_rejected = status in (400, 422) and _output_format_rejected(upstream_code, parameter)
+        self.tools_rejected = status in (400, 422, 501) and _tool_format_rejected(upstream_code, parameter)
         if upstream_code in PLAN_ERRORS:
             code, message = upstream_code, PLAN_ERRORS[upstream_code]
         elif status == 401:
@@ -164,6 +165,14 @@ def _output_format_rejected(code: str | None, parameter: str | None) -> bool:
                                or parameter == "response_format" or parameter.startswith("response_format.")))
 
 
+def _tool_format_rejected(code, parameter):
+    return bool(
+        parameter and parameter.split(".", 1)[0] in ("tools", "tool_choice", "parallel_tool_calls")
+        or code and any(word in code.casefold() for word in ("unsupported_tool", "does not support tools",
+                                                            "tool calling is not supported"))
+    )
+
+
 class _StreamFormatRejected(ProviderError):
     def __init__(self):
         super().__init__("provider_rejected", "O ChatGPT recusou o formato estruturado da resposta.")
@@ -202,7 +211,7 @@ def _response_failure(response, service):
     return ProviderError("incomplete_response", f"{service} não concluiu a resposta.")
 
 
-def _read_sse(response, deadline: float) -> str:
+def _read_sse(response, deadline: float, *, native=False):
     chunks = {}
     finalized = {}
     data = []
@@ -238,6 +247,8 @@ def _read_sse(response, deadline: float) -> str:
             if isinstance(completed, dict):
                 if completed.get("status", "completed") != "completed":
                     raise _response_failure(completed, "O ChatGPT")
+                if native:
+                    return completed
                 if result := _output_text(completed):
                     return _text(result)
             return _text("".join(finalized.get(index, "".join(chunks.get(index, [])))
@@ -248,6 +259,8 @@ def _read_sse(response, deadline: float) -> str:
             details = event.get("response")
             result = details if isinstance(details, dict) else event
             code, parameter = _error_fields(result)
+            if native and kind in ("response.failed", "error") and _tool_format_rejected(code, parameter):
+                raise ProviderError("native_tools_unsupported", "O modelo não aceita chamadas nativas de ferramentas.")
             if kind in ("response.failed", "error") and not (chunks or finalized) and _output_format_rejected(code, parameter):
                 raise _StreamFormatRejected()
             raise _response_failure(result, "O ChatGPT")
@@ -265,7 +278,7 @@ def _request(url, *, body=None, form=None, headers=None, mode="json", timeout=20
     if form is not None:
         data = urlencode(form).encode("ascii")
         headers["Content-Type"] = "application/x-www-form-urlencoded"
-    headers["Accept"] = "text/event-stream" if mode == "sse" else "application/json"
+    headers["Accept"] = "text/event-stream" if mode in ("sse", "tools_sse") else "application/json"
     handlers = [_NoRedirect()]
     if urlsplit(url).hostname == "127.0.0.1":
         handlers.append(ProxyHandler({}))
@@ -274,8 +287,8 @@ def _request(url, *, body=None, form=None, headers=None, mode="json", timeout=20
         with opener.open(Request(url, data=data, headers=headers), timeout=timeout) as response:
             if mode == "empty":
                 return None
-            if mode == "sse":
-                return _read_sse(response, time.monotonic() + timeout)
+            if mode in ("sse", "tools_sse"):
+                return _read_sse(response, time.monotonic() + timeout, native=mode == "tools_sse")
             result = response.read(MAX_RESPONSE_BYTES + 1)
             if len(result) > MAX_RESPONSE_BYTES:
                 raise _bad_result()
@@ -460,11 +473,76 @@ def _portable_schema(schema: dict) -> dict:
     return native
 
 
-def _responses(token, model, messages, schema, *, stream):
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str | dict
+
+
+@dataclass
+class ToolReply:
+    text: str
+    calls: list[ToolCall]
+    replay: list[dict]
+
+
+@dataclass
+class NativeTools:
+    definitions: list[dict]
+    rounds: list[tuple[ToolReply, list[str]]]
+
+
+def _native_messages(provider, messages, rounds):
+    result = list(messages)
+    for reply, outputs in rounds:
+        result.extend(reply.replay)
+        pairs = zip(reply.calls, outputs, strict=True)
+        if provider in ("openai", "chatgpt"):
+            result.extend({"type": "function_call_output", "call_id": call.id, "output": output}
+                          for call, output in pairs)
+        elif provider == "anthropic":
+            result.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": call.id, "content": output} for call, output in pairs
+            ]})
+        else:
+            for call, output in pairs:
+                key = "tool_name" if provider == "ollama" else "tool_call_id"
+                result.append({"role": "tool", key: call.name if provider == "ollama" else call.id, "content": output})
+    return result
+
+
+def _tool_call(call_id, name, arguments):
+    if not isinstance(call_id, str) or not call_id or not isinstance(name, str) or not name:
+        raise _bad_result()
+    if not isinstance(arguments, (str, dict)):
+        raise _bad_result()
+    return ToolCall(call_id, name, arguments)
+
+
+def _chat_tool_reply(message, *, ollama=False):
+    calls = []
+    for index, entry in enumerate(message.get("tool_calls") or []):
+        function = entry["function"]
+        call_id = str(index) if ollama else entry["id"]
+        calls.append(_tool_call(call_id, function["name"], function["arguments"]))
+    if not calls:
+        return _text(message["content"])
+    replay = {key: message[key] for key in ("content", "tool_calls", "reasoning_content", "thinking") if key in message}
+    return ToolReply(message.get("content") or "", calls, [{"role": "assistant", **replay}])
+
+
+def _responses(token, model, messages, schema, *, stream, native=None):
     instructions, history = _instructions(messages)
+    if native is not None:
+        history = _native_messages("chatgpt" if stream else "openai", history, native.rounds)
     payload = {
         "model": model, "input": history, "store": False, "stream": stream,
     }
+    if native is not None and native.definitions:
+        payload["tools"] = [{"type": "function", "strict": False, **definition} for definition in native.definitions]
+    if native is not None and not stream:
+        payload["include"] = ["reasoning.encrypted_content"]
     if schema is not None:
         payload["text"] = {"format": {"type": "json_schema", "name": "deck_studio", "strict": True, "schema": schema}}
     if instructions:
@@ -477,7 +555,8 @@ def _responses(token, model, messages, schema, *, stream):
     url = f"{OPENAI_API}/responses"
     headers = _bearer(token)
     try:
-        result = _request(url, body=payload, headers=headers, mode="sse" if stream else "json", timeout=90)
+        mode = ("tools_sse" if native is not None else "sse") if stream else "json"
+        result = _request(url, body=payload, headers=headers, mode=mode, timeout=90)
     except (_HTTPFailure, _StreamFormatRejected) as error:
         if schema is None or not stream or isinstance(error, _HTTPFailure) and not error.format_rejected:
             raise
@@ -486,33 +565,56 @@ def _responses(token, model, messages, schema, *, stream):
         fallback = {key: value for key, value in payload.items() if key != "text"}
         fallback["instructions"] = _json_instructions(instructions, schema)
         return _request(url, body=fallback, headers=headers, mode="sse", timeout=90)
-    if stream:
+    if stream and native is None:
         return result
-    if result.get("status") != "completed":
+    if result.get("status", "completed" if stream else None) != "completed":
         raise _response_failure(result, "A OpenAI")
-    return _text(_output_text(result))
+    text = _output_text(result)
+    if native is not None:
+        output = result.get("output", [])
+        calls = [_tool_call(item["call_id"], item["name"], item["arguments"])
+                 for item in output if item.get("type") == "function_call"]
+        if calls:
+            return ToolReply(text, calls, output)
+    return _text(text)
 
 
-def _complete_other(provider, token, model, messages, schema):
+def _complete_other(provider, token, model, messages, schema, native=None):
     if provider == "openai":
-        return _responses(token, model, messages, schema, stream=False)
+        return _responses(token, model, messages, schema, stream=False, native=native)
     if provider == "ollama":
-        return _ollama(model, messages, schema)
+        return _ollama(model, messages, schema, native=native)
     if provider == "anthropic":
         instructions, history = _instructions(messages)
         payload = {
             "model": model, "messages": history, "max_tokens": 8192,
         }
+        if native is not None:
+            payload["messages"] = _native_messages(provider, history, native.rounds)
+            if native.definitions:
+                payload["tools"] = [{"name": item["name"], "description": item["description"],
+                                     "input_schema": item["parameters"]} for item in native.definitions]
         if schema is not None:
             payload["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if instructions:
             payload["system"] = instructions
         result = _request("https://api.anthropic.com/v1/messages", body=payload, timeout=90,
                           headers={"x-api-key": token, "anthropic-version": "2023-06-01"})
+        content = result.get("content", [])
+        text = "".join(block["text"] for block in content if block.get("type") == "text")
+        if native is not None and result.get("stop_reason") == "tool_use":
+            calls = [_tool_call(block["id"], block["name"], block["input"])
+                     for block in content if block.get("type") == "tool_use"]
+            if calls:
+                return ToolReply(text, calls, [{"role": "assistant", "content": content}])
         if result.get("stop_reason") != "end_turn":
             raise ProviderError("incomplete_response", "O Claude não concluiu a resposta.")
-        return _text("".join(block["text"] for block in result["content"] if block.get("type") == "text"))
+        return _text(text)
     payload = {"model": model, "messages": messages, "stream": False}
+    if native is not None:
+        payload["messages"] = _native_messages(provider, messages, native.rounds)
+        if native.definitions:
+            payload["tools"] = [{"type": "function", "function": item} for item in native.definitions]
     if provider == "gemini" and schema is not None:
         payload["response_format"] = {
             "type": "json_schema", "json_schema": {"name": "deck_studio", "strict": True, "schema": schema},
@@ -537,17 +639,23 @@ def _complete_other(provider, token, model, messages, schema):
         payload = {name: value for name, value in payload.items() if name != "response_format"}
         result = _request(url, body=payload, headers=headers, timeout=90)
     choice = result["choices"][0]
+    if native is not None and choice.get("finish_reason") in ("stop", "tool_calls", None):
+        return _chat_tool_reply(choice["message"])
     if choice.get("finish_reason") != "stop":
         raise ProviderError("incomplete_response", "O modelo não concluiu a resposta.")
     return _text(choice["message"]["content"])
 
 
-def _ollama(model, messages, schema):
+def _ollama(model, messages, schema, *, native=None):
     origin = "http://127.0.0.1:11434"
     local_model_required = ProviderError("ollama_local_model_required", "Selecione um modelo instalado localmente no Ollama.")
     if model.lower().endswith((":cloud", "-cloud")):
         raise local_model_required
     payload = {"model": model, "messages": messages, "stream": False}
+    if native is not None:
+        payload["messages"] = _native_messages("ollama", messages, native.rounds)
+        if native.definitions:
+            payload["tools"] = [{"type": "function", "function": item} for item in native.definitions]
     if schema is not None:
         payload["format"] = schema
     if model == PROVIDERS["ollama"][1]:
@@ -566,6 +674,8 @@ def _ollama(model, messages, schema):
         raise
     if result.get("done", True) is not True or result.get("done_reason", "stop") != "stop":
         raise ProviderError("incomplete_response", "O Ollama não concluiu a resposta.")
+    if native is not None:
+        return _chat_tool_reply(result["message"], ollama=True)
     return _text(result["message"]["content"])
 
 
@@ -891,7 +1001,17 @@ class DeckAIProviders:
         result, _, _ = await asyncio.to_thread(self._complete, messages, response_schema)
         return result
 
-    def _complete(self, messages: list[dict], schema: dict | None, patch: dict | None = None):
+    async def complete_with_tools(self, messages, definitions, rounds):
+        try:
+            result, _, _ = await asyncio.to_thread(self._complete, messages, None,
+                                                    native=NativeTools(definitions, rounds))
+        except _HTTPFailure as error:
+            if not error.tools_rejected:
+                raise
+            raise ProviderError("native_tools_unsupported", "O modelo não aceita chamadas nativas de ferramentas.") from None
+        return result
+
+    def _complete(self, messages: list[dict], schema: dict | None, patch: dict | None = None, *, native=None):
         with self._lock:
             state = self._read()
             if patch is not None:
@@ -910,18 +1030,20 @@ class DeckAIProviders:
                 if not model or not any(option["id"] == model for option in models):
                     raise ProviderError("model_not_found", "Selecione um modelo disponível para esta conta ChatGPT.")
                 try:
-                    result = _responses(token, model, messages, schema, stream=True)
+                    result = _responses(token, model, messages, schema, stream=True, native=native)
                 except _HTTPFailure as error:
                     if error.status != 401:
                         raise
                     token, _ = self._chatgpt_token(account_id, rejected_token=token)
-                    result = _responses(token, model, messages, schema, stream=True)
+                    result = _responses(token, model, messages, schema, stream=True, native=native)
             else:
                 if not model or PROVIDERS[provider][2] == "api_key" and not key:
                     raise ProviderError("provider_not_configured", "Configure um provedor e um modelo para usar a IA.")
-                result = _complete_other(provider, key, model, messages, schema)
+                result = _complete_other(provider, key, model, messages, schema, native=native)
         except (IndexError, KeyError, TypeError, AttributeError):
             raise _bad_result() from None
+        if isinstance(result, ToolReply):
+            return result, provider, model
         return (_json_completion(result) if schema is not None else _text(result)), provider, model
 
     async def test(self, patch: dict | None = None) -> dict:

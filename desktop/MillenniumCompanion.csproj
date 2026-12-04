@@ -9,7 +9,7 @@
     <ApplicationIcon>../millennium.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Millennium Companion</Product>
-    <InformationalVersion>v9.11.8</InformationalVersion>
+    <InformationalVersion>v9.11.9</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>Millennium Companion para Windows</Description>
     <LangVersion>latest</LangVersion>

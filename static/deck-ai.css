@@ -349,6 +349,8 @@
   z-index: 1;
   inset: auto auto calc(100% + 7px) 0;
   width: min(310px, calc(100cqw - 2 * var(--toth-gutter) - 24px));
+  max-height: min(52dvh, 360px);
+  overflow-y: auto;
   display: grid;
   gap: 5px;
   padding: 8px;
@@ -357,6 +359,9 @@
   background: var(--surface);
   box-shadow: 0 8px 24px var(--shadow);
 }
+.deck-ai-flags fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.deck-ai-flags legend { margin-block-end: 4px; padding: 4px; font-weight: 700; font-size: .83rem; }
+.deck-ai-proposal-options { border-block-start: 1px solid var(--glass-border); }
 .deck-ai-flags .check { display: flex; margin: 0; min-height: 38px; align-items: center; gap: 8px; padding: 4px; font-size: .82rem; line-height: 1.3; }
 .deck-ai-flags .check input { flex: none; }
 .deck-ai-prompts {

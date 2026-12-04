@@ -28,7 +28,15 @@ const DeckAI = (() => {
     deckAiStats: "Como avaliar a consistência de uma estratégia?|How can I evaluate a strategy's consistency?", deckAiStatsChip: "Estatísticas e estratégia|Statistics and strategy",
     deckAiBuildChip: "Montar baralho|Build a deck", deckAiBuildSeedChip: "Montar com a carta-base|Build around this card",
     deckAiImproveChip: "Melhorar consistência|Improve consistency", deckAiExplainChip: "Analisar baralho|Analyze deck",
-    deckAiSettingsLabel: "Opções de proposta|Proposal options", deckAiRetryTurn: "Tentar de novo|Try again",
+    deckAiSettingsLabel: "Ferramentas|Tools", deckAiRetryTurn: "Tentar de novo|Try again",
+    deckAiThreadTools: "Ferramentas desta conversa|Tools for this conversation",
+    deckAiToolCatalog: "Catálogo do jogo|Game catalogue", deckAiToolCollection: "Minha coleção|My collection",
+    deckAiToolProgress: "Progresso e estatísticas|Progress and statistics",
+    deckAiToolOpening: "Chance de mão inicial|Opening hand odds",
+    deckAiToolHistory: "Consultar histórico e preferências|Read history and preferences",
+    deckAiToolDeckMemory: "Memória dos baralhos|Deck memory",
+    deckAiToolProposals: "Propostas para o editor|Deck editor proposals",
+    deckAiSavingTools: "Salvando ferramentas desta conversa…|Saving tools for this conversation…",
     deckAiOpenSettings: "Configurações de Toth|Toth settings",
     deckAiPreviousProposal: "Ver proposta anterior|View previous proposal",
     deckAiSend: "Enviar|Send", deckAiPartial: "Permitir proposta de rascunho parcial|Allow partial draft proposals",
@@ -115,6 +123,9 @@ const DeckAI = (() => {
   const config = { value: null, busy: false, working: {}, auth: null, error: "", notice: "", url: "", lang: "" };
   const billingLabels = { free: "deckAiBillFree", paid: "deckAiBillPaid", tiered: "deckAiBillTiered",
     plan: "deckAiBillPlan", local: "deckAiBillLocal", unknown: "deckAiBillUnknown" };
+  const toolLabels = { catalog: "deckAiToolCatalog", collection: "deckAiToolCollection",
+    progress: "deckAiToolProgress", opening: "deckAiToolOpening", history: "deckAiToolHistory",
+    deck_memory: "deckAiToolDeckMemory", proposals: "deckAiToolProposals" };
   const btn = (key, action, attrs = "", kind = "") => `<button type="button" class="button ${kind}" data-ai="${action}" ${attrs}>${esc(t(key))}</button>`;
   const part = selector => board.querySelector(selector);
   const art = (name, className, size) => `<img class="${className}" src="${companionAssetRoot}art/toth-${name}.webp" width="${size}" height="${size}" alt="">`;
@@ -434,11 +445,20 @@ const DeckAI = (() => {
     prompt.readOnly = ui.inFlight;
     part("label[for='deck-ai-prompt']").textContent = t("deckAiPrompt");
     const opts = part(".deck-ai-options");
-    opts.hidden = !ui.value?.deck;
-    opts.dataset.enabled = ui.partial || ui.missing;
+    opts.hidden = !ui.value;
+    const tools = ui.value?.tools || [];
+    opts.dataset.enabled = ui.partial || ui.missing || tools.some(tool => !tool.enabled);
     part("#deck-ai-options-label").innerHTML = `${icon("settings")}<span>${esc(t("deckAiSettingsLabel"))}</span>${icon("chevronDown")}`;
-    part(".deck-ai-flags").innerHTML = `<label class="check"><input type="checkbox" id="deck-ai-partial" ${ui.partial ? "checked" : ""} ${ui.inFlight ? "disabled" : ""}>${esc(t("deckAiPartial"))}</label>
-      <label class="check"><input type="checkbox" id="deck-ai-missing" ${ui.missing ? "checked" : ""} ${ui.inFlight ? "disabled" : ""}>${esc(t("deckAiMissing"))}</label>`;
+    const toolChoices = tools.filter(tool => toolLabels[tool.id]).map(tool =>
+      `<label class="check"><input type="checkbox" id="deck-ai-tool-${esc(tool.id)}" data-ai-tool="${esc(tool.id)}"
+        ${tool.enabled ? "checked" : ""} ${ui.inFlight ? "disabled" : ""}>${esc(t(toolLabels[tool.id]))}</label>`).join("");
+    const proposalFlags = ui.value?.deck && tools.some(tool => tool.id === "proposals" && tool.enabled)
+      ? `<div class="deck-ai-proposal-options"><label class="check"><input type="checkbox" id="deck-ai-partial"
+        ${ui.partial ? "checked" : ""} ${ui.inFlight ? "disabled" : ""}>${esc(t("deckAiPartial"))}</label>
+        <label class="check"><input type="checkbox" id="deck-ai-missing" ${ui.missing ? "checked" : ""}
+        ${ui.inFlight ? "disabled" : ""}>${esc(t("deckAiMissing"))}</label></div>` : "";
+    part(".deck-ai-flags").innerHTML = `<fieldset><legend>${esc(t("deckAiThreadTools"))}</legend>
+      ${toolChoices}</fieldset>${proposalFlags}`;
     for (const [id, label, glyph] of [["#deck-ai-send", "deckAiSend", "arrowUp"], ["#deck-ai-cancel-turn", "deckAiCancel", "stop"]]) {
       const element = part(id);
       element.setAttribute("aria-label", t(label));
@@ -807,6 +827,20 @@ const DeckAI = (() => {
   });
   board.addEventListener("change", event => {
     const { id, dataset, checked } = event.target;
+    if (dataset.aiTool && ui.value) {
+      const session = ui;
+      const enabled = session.value.tools.filter(tool => tool.id === dataset.aiTool ? checked : tool.enabled)
+        .map(tool => tool.id);
+      void perform("deckAiSavingTools", async current => {
+        const value = await writeThread("tools", "PUT", { revision: session.value.revision, enabled },
+          undefined, session.thread);
+        if (current()) {
+          accept(value, session);
+          session.lastSubmit = null;
+        }
+      });
+      return;
+    }
     if (id === "deck-ai-partial") ui.partial = checked;
     if (id === "deck-ai-missing") ui.missing = checked;
     if (id === "deck-ai-partial" || id === "deck-ai-missing") {
